@@ -18,6 +18,10 @@ Supports Minecraft Bedrock 26.60.x client, LeviLamina 26.60.13, Windows x64.
 | --- | --- |
 | ![Block tooltip](screenshot/img1.png) | ![Entity tooltip](screenshot/img2.png) |
 
+| Third-party mod block | Chest preview |
+| --- | --- |
+| ![Third-party mod block](screenshot/img3.png) | ![Chest preview](screenshot/img4.png) |
+
 ## Features
 
 - **Block info**: shows the item icon, localized name, and namespace. Beds, variant blocks, and third-party mod blocks are resolved through the game's item mapping.
