@@ -65,6 +65,8 @@ nlohmann::json toJson(Settings const& s) {
     nlohmann::json j;
     j["version"]             = 1;
     j["profile"]             = s.profile;
+    j["showBlocks"]          = s.showBlocks;
+    j["showEntities"]        = s.showEntities;
     j["showNamespace"]       = s.showNamespace;
     j["showTool"]            = s.showTool;
     j["showContainer"]       = s.showContainer;
@@ -87,6 +89,8 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     }
     Settings next{};
     readValue(j, "profile", next.profile);
+    readValue(j, "showBlocks", next.showBlocks);
+    readValue(j, "showEntities", next.showEntities);
     readValue(j, "showNamespace", next.showNamespace);
     readValue(j, "showTool", next.showTool);
     readValue(j, "showContainer", next.showContainer);
@@ -101,6 +105,8 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "scale", next.scale);
     readValue(j, "opacity", next.opacity);
     next.profile = std::clamp(next.profile, 0, 3);
+    if (next.position == "top" || next.position == "bottom") next.position = "center";
+    if (next.position != "left" && next.position != "right" && next.position != "center") next.position = "center";
     next.scale   = std::clamp(next.scale, 0.55f, 1.6f);
     next.opacity = std::clamp(next.opacity, 0.2f, 1.0f);
     s            = next;
@@ -167,15 +173,15 @@ void resetCurrentProfile() {
 }
 
 std::vector<std::string> const& positionNames() {
-    static std::vector<std::string> const names{"top", "center", "bottom"};
+    static std::vector<std::string> const names{"center", "left", "right"};
     return names;
 }
 
 std::string positionLabel(std::string const& id) {
-    if (id == "top") return "顶部";
+    if (id == "left") return "靠左";
+    if (id == "right") return "靠右";
     if (id == "center") return "居中";
-    if (id == "bottom") return "底部";
-    return id;
+    return "居中";
 }
 
 } // namespace jades::config

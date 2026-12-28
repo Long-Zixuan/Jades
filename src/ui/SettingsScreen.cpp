@@ -2,6 +2,7 @@
 
 #include "config/Settings.h"
 #include "render/HudGraphics.h"
+#include "ui/JadesHud.h"
 #include "ui/Theme.h"
 
 #include "ll/api/event/EventBus.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,43 +46,35 @@ struct Rect {
     }
 };
 
-enum class HitKind { Row, Search, Reset, Close };
-
 struct HitRegion {
-    Rect               rect{};
-    HitKind            kind = HitKind::Row;
-    std::string        key;
+    Rect        rect{};
+    std::string action;
 };
 
-struct RowDef {
-    std::string_view key;
-    std::string_view label;
+enum class Page { Home, ModSettings, PluginSettings };
+
+enum class RowKind { Toggle, Cycle, Info, Action, Header };
+
+struct UiRow {
+    std::string key;
+    std::string label;
+    RowKind     kind  = RowKind::Toggle;
+    std::string value;
+    bool        on    = false;
 };
 
-constexpr std::array<RowDef, 11> kRows{{
-    {"theme", "主题 Theme"},
-    {"position", "位置 Position"},
-    {"profile", "配置档案 Profile"},
-    {"showNamespace", "命名空间 Namespace"},
-    {"showTool", "工具图标 Tool icon"},
-    {"showContainer", "容器内容 Container"},
-    {"showOwner", "宠物主人 Pet owner"},
-    {"showHealth", "生命 Health"},
-    {"showArmor", "护甲 Armor"},
-    {"showEffects", "状态效果 Effects"},
-    {"showDetailsOnShift", "按住 Shift 显示详情"},
-}};
+constexpr std::array<std::string_view, 4> kModTabs{"通用", "外观", "按键绑定", "危险区"};
 
-bool  gOpen          = false;
-bool  gSearchFocused = false;
+Page        gPage          = Page::Home;
+bool        gOpen          = false;
+int         gTab           = 0;
+bool        gSearchFocused = false;
 std::string gSearch;
-int   gScroll         = 0;
-int   gMaxScroll      = 0;
-float gMouseX         = 0.0f;
-float gMouseY         = 0.0f;
-Rect  gSearchRect{};
-Rect  gResetRect{};
-Rect  gCloseRect{};
+int         gScroll        = 0;
+int         gMaxScroll     = 0;
+float       gMouseX        = 0.0f;
+float       gMouseY        = 0.0f;
+Rect        gSearchRect{};
 std::vector<HitRegion> gHits;
 ll::event::ListenerPtr gExitListener;
 bool                   gHookInstalled = false;
@@ -92,33 +86,78 @@ std::string toLower(std::string value) {
     return value;
 }
 
-void refreshSettings(bool save = true) {
-    if (save) {
-        config::saveSettings();
-    }
+bool matches(std::string_view key, std::string_view label, std::string_view queryLower) {
+    if (queryLower.empty()) return true;
+    if (toLower(std::string(label)).find(queryLower) != std::string::npos) return true;
+    if (toLower(std::string(key)).find(queryLower) != std::string::npos) return true;
+    return false;
 }
 
-std::string rowValue(std::string_view key) {
+UiRow toggleRow(std::string key, std::string label, bool value) {
+    return UiRow{std::move(key), std::move(label), RowKind::Toggle, value ? "开" : "关", value};
+}
+UiRow cycleRow(std::string key, std::string label, std::string value) {
+    return UiRow{std::move(key), std::move(label), RowKind::Cycle, std::move(value), false};
+}
+UiRow infoRow(std::string key, std::string label, std::string value) {
+    return UiRow{std::move(key), std::move(label), RowKind::Info, std::move(value), false};
+}
+UiRow actionRow(std::string key, std::string label, std::string value) {
+    return UiRow{std::move(key), std::move(label), RowKind::Action, std::move(value), false};
+}
+
+std::vector<UiRow> buildModRows(int tab) {
     auto const& cfg = config::settingsConst();
-    if (key == "theme") return std::string(themeById(cfg.theme).displayName);
-    if (key == "position") return config::positionLabel(cfg.position);
-    if (key == "profile") return std::to_string(cfg.profile) + " / 3";
-    if (key == "showNamespace") return cfg.showNamespace ? "开" : "关";
-    if (key == "showTool") return cfg.showTool ? "开" : "关";
-    if (key == "showContainer") return cfg.showContainer ? "开" : "关";
-    if (key == "showOwner") return cfg.showOwner ? "开" : "关";
-    if (key == "showHealth") return cfg.showHealth ? "开" : "关";
-    if (key == "showArmor") return cfg.showArmor ? "开" : "关";
-    if (key == "showEffects") return cfg.showEffects ? "开" : "关";
-    if (key == "showDetailsOnShift") return cfg.showDetailsOnShift ? "开" : "关";
-    return {};
+    std::vector<UiRow> rows;
+    switch (tab) {
+    case 0:
+        rows.push_back(toggleRow("showBlocks", "显示方块", cfg.showBlocks));
+        rows.push_back(toggleRow("showEntities", "显示实体", cfg.showEntities));
+        rows.push_back(toggleRow("showNamespace", "显示来源模组", cfg.showNamespace));
+        rows.push_back(cycleRow("profile", "配置档案", std::to_string(cfg.profile) + " / 3"));
+        break;
+    case 1:
+        rows.push_back(cycleRow("theme", "主题", std::string(themeById(cfg.theme).displayName)));
+        rows.push_back(cycleRow("position", "水平对齐", config::positionLabel(cfg.position)));
+        break;
+    case 2:
+        rows.push_back(infoRow("info:numpad0", "打开设置界面", "小键盘 0"));
+        rows.push_back(infoRow("info:numpad1", "显示 / 隐藏 HUD", "小键盘 1"));
+        break;
+    default:
+        rows.push_back(actionRow("action:reset", "重置当前档案", "重置"));
+        break;
+    }
+    return rows;
 }
 
-void activateRow(std::string_view key) {
+std::vector<UiRow> buildPluginRows() {
+    auto const& cfg = config::settingsConst();
+    std::vector<UiRow> rows;
+    rows.push_back(toggleRow("showOwner", "宠物主人", cfg.showOwner));
+    rows.push_back(toggleRow("showHealth", "生命值", cfg.showHealth));
+    rows.push_back(toggleRow("showArmor", "护甲", cfg.showArmor));
+    rows.push_back(toggleRow("showEffects", "状态效果", cfg.showEffects));
+    rows.push_back(toggleRow("showDetailsOnShift", "按住 Shift 显示详细信息", cfg.showDetailsOnShift));
+    rows.push_back(toggleRow("showTool", "采掘工具与等级", cfg.showTool));
+    rows.push_back(toggleRow("showContainer", "容器内容预览", cfg.showContainer));
+    return rows;
+}
+
+void applyRow(std::string_view key) {
     auto& cfg = config::settings();
-    if (key == "theme") {
-        cfg.theme = std::string(nextThemeId(cfg.theme));
-    } else if (key == "position") {
+    if (key == "showBlocks") cfg.showBlocks = !cfg.showBlocks;
+    else if (key == "showEntities") cfg.showEntities = !cfg.showEntities;
+    else if (key == "showNamespace") cfg.showNamespace = !cfg.showNamespace;
+    else if (key == "showOwner") cfg.showOwner = !cfg.showOwner;
+    else if (key == "showHealth") cfg.showHealth = !cfg.showHealth;
+    else if (key == "showArmor") cfg.showArmor = !cfg.showArmor;
+    else if (key == "showEffects") cfg.showEffects = !cfg.showEffects;
+    else if (key == "showDetailsOnShift") cfg.showDetailsOnShift = !cfg.showDetailsOnShift;
+    else if (key == "showTool") cfg.showTool = !cfg.showTool;
+    else if (key == "showContainer") cfg.showContainer = !cfg.showContainer;
+    else if (key == "theme") cfg.theme = std::string(nextThemeId(cfg.theme));
+    else if (key == "position") {
         auto const& names = config::positionNames();
         auto it = std::find(names.begin(), names.end(), cfg.position);
         std::size_t index = it == names.end() ? 0 : static_cast<std::size_t>(it - names.begin());
@@ -126,36 +165,13 @@ void activateRow(std::string_view key) {
     } else if (key == "profile") {
         config::switchProfile((cfg.profile + 1) % 4);
         return;
-    } else if (key == "showNamespace") cfg.showNamespace = !cfg.showNamespace;
-    else if (key == "showTool") cfg.showTool = !cfg.showTool;
-    else if (key == "showContainer") cfg.showContainer = !cfg.showContainer;
-    else if (key == "showOwner") cfg.showOwner = !cfg.showOwner;
-    else if (key == "showHealth") cfg.showHealth = !cfg.showHealth;
-    else if (key == "showArmor") cfg.showArmor = !cfg.showArmor;
-    else if (key == "showEffects") cfg.showEffects = !cfg.showEffects;
-    else if (key == "showDetailsOnShift") cfg.showDetailsOnShift = !cfg.showDetailsOnShift;
-    refreshSettings();
-}
-
-std::vector<RowDef> filteredRows() {
-    std::vector<RowDef> rows;
-    std::string const query = toLower(gSearch);
-    for (auto const& row : kRows) {
-        if (query.empty()) {
-            rows.push_back(row);
-            continue;
-        }
-        if (toLower(std::string(row.label)).find(query) != std::string::npos
-            || toLower(std::string(row.key)).find(query) != std::string::npos) {
-            rows.push_back(row);
-        }
+    } else if (key == "action:reset") {
+        config::resetCurrentProfile();
+        return;
+    } else {
+        return;
     }
-    return rows;
-}
-
-int findInt(std::vector<std::string> const& list, std::string const& value) {
-    auto it = std::find(list.begin(), list.end(), value);
-    return it == list.end() ? 0 : static_cast<int>(it - list.begin());
+    config::saveSettings();
 }
 
 void drawFilledFrame(render::HudGraphics& g, Rect const& r, uint32_t background, uint32_t border) {
@@ -164,6 +180,25 @@ void drawFilledFrame(render::HudGraphics& g, Rect const& r, uint32_t background,
     g.fill(static_cast<float>(r.x), static_cast<float>(r.y + r.h - 1), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), border);
     g.fill(static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.x + 1), static_cast<float>(r.y + r.h), border);
     g.fill(static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), border);
+}
+
+/// Java-style grey stone button with bevel highlight and shadow.
+void drawStoneButton(render::HudGraphics& g, Rect const& r, std::string const& text, bool hovered, float scale = 1.0f, uint32_t textColor = 0xFFFFFFFFu) {
+    uint32_t const base = hovered ? 0xFF85858Cu : 0xFF6D6D72u;
+    g.fill(static_cast<float>(r.x + 1), static_cast<float>(r.y + 1), static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y + r.h - 1), 0xFF000000u);
+    g.fill(static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), base);
+    g.fill(static_cast<float>(r.x + 1), static_cast<float>(r.y + 1), static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y + 2), hovered ? 0xFFC0C0C8u : 0xFFA9A9AFu);
+    g.fill(static_cast<float>(r.x + 1), static_cast<float>(r.y + 1), static_cast<float>(r.x + 2), static_cast<float>(r.y + r.h - 1), hovered ? 0xFFC0C0C8u : 0xFFA9A9AFu);
+    g.fill(static_cast<float>(r.x + 1), static_cast<float>(r.y + r.h - 2), static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y + r.h - 1), 0xFF4B4B50u);
+    g.fill(static_cast<float>(r.x + r.w - 2), static_cast<float>(r.y + 1), static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y + r.h - 1), 0xFF4B4B50u);
+    int const textW = g.stringWidth(text, scale);
+    int const lineH = static_cast<int>(std::ceil(10.0f * scale));
+    g.drawString(text, r.x + (r.w - textW) / 2, r.y + (r.h - lineH) / 2 + 1, textColor, true, scale);
+}
+
+void drawSidebarFrame(render::HudGraphics& g, Rect const& r) {
+    g.fill(static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), 0xCC12131Cu);
+    g.fill(static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), 0xFF303347u);
 }
 
 char searchCharFromKey(int key) {
@@ -178,6 +213,8 @@ char searchCharFromKey(int key) {
 
 void clearSettingsState() {
     gOpen          = false;
+    gPage          = Page::Home;
+    gTab           = 0;
     gSearchFocused = false;
     gSearch.clear();
     gScroll    = 0;
@@ -187,20 +224,26 @@ void clearSettingsState() {
 
 void openSettings(ClientInstance& client) {
     gOpen          = true;
+    gPage          = Page::Home;
+    gTab           = 0;
     gSearchFocused = false;
     gSearch.clear();
-    gScroll   = 0;
+    gScroll    = 0;
     gMaxScroll = 0;
-    if (client.getMouseGrabbed()) {
-        client.releaseMouse();
-    }
+    if (client.getMouseGrabbed()) client.releaseMouse();
 }
 
 void closeSettings(ClientInstance& client) {
     clearSettingsState();
-    if (client.isInWorldAndNotShowingAnyMenuScreens() && !client.getMouseGrabbed()) {
-        client.grabMouse();
-    }
+    if (client.isInWorldAndNotShowingAnyMenuScreens() && !client.getMouseGrabbed()) client.grabMouse();
+}
+
+void goHome() {
+    gPage          = Page::Home;
+    gSearchFocused = false;
+    gSearch.clear();
+    gScroll    = 0;
+    gMaxScroll = 0;
 }
 
 LL_TYPE_INSTANCE_HOOK(
@@ -214,30 +257,74 @@ LL_TYPE_INSTANCE_HOOK(
     origin();
 }
 
+/// The number of actual information rows on the plugin page. Used by the key
+/// handler for paging when the terminal has a short logical height.
+void performAction(std::string const& action, ClientInstance& client) {
+    if (action == "root:mod") {
+        gPage = Page::ModSettings;
+        gTab  = 0;
+        gSearchFocused = false;
+        gSearch.clear();
+        gScroll = 0;
+        return;
+    }
+    if (action == "root:plugins") {
+        gPage = Page::PluginSettings;
+        gSearchFocused = false;
+        gSearch.clear();
+        gScroll = 0;
+        return;
+    }
+    if (action == "root:done" || action == "save_exit") {
+        config::saveSettings();
+        closeSettings(client);
+        return;
+    }
+    if (action == "back") {
+        goHome();
+        return;
+    }
+    if (action.rfind("tab:", 0) == 0) {
+        gTab = std::clamp(std::stoi(action.substr(4)), 0, static_cast<int>(kModTabs.size()) - 1);
+        gScroll = 0;
+        gSearch.clear();
+        gSearchFocused = false;
+        return;
+    }
+    if (action.rfind("row:", 0) == 0) {
+        applyRow(std::string_view(action).substr(4));
+        return;
+    }
+}
+
 void onLeftDown(ClientInstance& client, float x, float y) {
-    if (gSearchRect.contains(x, y)) {
+    if (gPage != Page::Home && gSearchRect.contains(x, y)) {
         gSearchFocused = true;
         return;
     }
     gSearchFocused = false;
     for (auto const& hit : gHits) {
         if (!hit.rect.contains(x, y)) continue;
-        switch (hit.kind) {
-        case HitKind::Row:
-            activateRow(hit.key);
-            return;
-        case HitKind::Reset:
-            config::resetCurrentProfile();
-            gScroll = 0;
-            return;
-        case HitKind::Close:
-            closeSettings(client);
-            return;
-        case HitKind::Search:
-            gSearchFocused = true;
-            return;
-        }
+        performAction(hit.action, client);
+        return;
     }
+}
+
+template <class T>
+std::vector<UiRow> filterRows(std::vector<UiRow> const& source, T query) {
+    if (query.empty()) return source;
+    std::vector<UiRow> out;
+    for (auto const& row : source) {
+        if (matches(row.key, row.label, query)) out.push_back(row);
+    }
+    return out;
+}
+
+void drawSearchBox(render::HudGraphics& g, Rect const& r, std::string const& placeholder) {
+    drawFilledFrame(g, r, 0xFF0B0C12u, gSearchFocused ? 0xFF8D9AFFu : 0xFF40445Au);
+    std::string text = gSearch.empty() ? placeholder : gSearch;
+    if (gSearchFocused) text.push_back('_');
+    g.drawString(text, r.x + 4, r.y + 2, gSearch.empty() && !gSearchFocused ? 0xFF707894u : 0xFFF0F2FFu, false, 0.8f);
 }
 
 } // namespace
@@ -259,11 +346,8 @@ void installSettingsScreen() {
 
 void uninstallSettingsScreen() {
     if (gOpen) {
-        if (auto client = ll::service::getClientInstance(); client) {
-            closeSettings(*client);
-        } else {
-            clearSettingsState();
-        }
+        if (auto client = ll::service::getClientInstance(); client) closeSettings(*client);
+        else clearSettingsState();
     }
     if (gExitListener) {
         ll::event::EventBus::getInstance().removeListener<ll::event::ClientExitLevelEvent>(gExitListener);
@@ -281,9 +365,7 @@ bool handleSettingsKeyInput(ll::event::input::KeyInputEvent& event) {
         if (!event.isDown() || event.keyCode() != Keyboard::Numpad0 || event.controller().mTextboxIsFocused) {
             return false;
         }
-        if (!client || !client->isInWorldAndNotShowingAnyMenuScreens()) {
-            return false;
-        }
+        if (!client || !client->isInWorldAndNotShowingAnyMenuScreens()) return false;
         openSettings(*client);
         event.cancel();
         return true;
@@ -291,26 +373,37 @@ bool handleSettingsKeyInput(ll::event::input::KeyInputEvent& event) {
 
     int const key = event.keyCode();
     if (event.isDown()) {
-        if (key == Keyboard::Escape || key == Keyboard::Numpad0) {
+        if (key == Keyboard::Numpad0) {
             event.cancel();
             if (client) closeSettings(*client);
             return true;
         }
-        if (gSearchFocused) {
-            if (key == Keyboard::Backspace) {
-                if (!gSearch.empty()) gSearch.pop_back();
-            } else if (gSearch.size() < 40) {
-                if (char const c = searchCharFromKey(key); c != 0) gSearch.push_back(c);
+        if (key == Keyboard::Escape) {
+            event.cancel();
+            if (gSearchFocused) {
+                gSearchFocused = false;
+            } else if (gPage != Page::Home) {
+                goHome();
+            } else if (client) {
+                closeSettings(*client);
             }
-            gScroll = 0;
-        } else if (key == VK_UP) {
-            gScroll = std::max(0, gScroll - 1);
-        } else if (key == VK_DOWN) {
-            gScroll = std::min(gMaxScroll, gScroll + 1);
+            return true;
+        }
+        if (gPage != Page::Home) {
+            if (gSearchFocused) {
+                if (key == Keyboard::Backspace) {
+                    if (!gSearch.empty()) gSearch.pop_back();
+                } else if (gSearch.size() < 40) {
+                    if (char const c = searchCharFromKey(key); c != 0) gSearch.push_back(c);
+                }
+                gScroll = 0;
+            } else if (key == VK_UP) {
+                gScroll = std::max(0, gScroll - 1);
+            } else if (key == VK_DOWN) {
+                gScroll = std::min(gMaxScroll, gScroll + 1);
+            }
         }
     }
-    // Cancel every key event while the modal is open (including key-up, so
-    // held movement keys cannot keep moving the player behind the panel).
     event.cancel();
     return true;
 }
@@ -327,9 +420,7 @@ void handleSettingsMouseInput(ll::event::input::MouseInputEvent& event) {
     gMouseX = x;
     gMouseY = y;
 
-    if (action == MouseAction::ActionMove) {
-        return;
-    }
+    if (action == MouseAction::ActionMove) return;
     if (action == MouseAction::ActionWheel) {
         event.cancel();
         int const wheel = static_cast<int>(event.buttonData());
@@ -338,20 +429,16 @@ void handleSettingsMouseInput(ll::event::input::MouseInputEvent& event) {
     }
     if (action == MouseAction::ActionLeft) {
         if (event.buttonData() == MouseAction::DataDown) {
-            // Consume only the press; the release is intentionally left to the
-            // game so input state is released normally (same pattern as the
-            // Uncrafting Table reference).
+            // Consume only the press; releases are left to the game so held
+            // button state cannot stick (reference: Uncrafting Table UI).
             event.cancel();
             onLeftDown(*client, x, y);
         }
-        // Left button release: DO NOT cancel.
         return;
     }
     if (action == MouseAction::ActionRight) {
-        if (event.buttonData() == MouseAction::DataDown) {
-            event.cancel();
-        }
-        // Right button release: DO NOT cancel.
+        if (event.buttonData() == MouseAction::DataDown) event.cancel();
+        // Right release: DO NOT cancel.
     }
 }
 
@@ -363,94 +450,136 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     int const sh = g.screenHeight();
     if (sw < 160 || sh < 120) return;
 
-    auto const& cfg = config::settingsConst();
-    auto const& preview = themeById(cfg.theme);
+    gHits.clear();
 
-    int const pw = std::min(340, sw - 16);
-    int const ph = std::min(252, sh - 10);
-    int const px = (sw - pw) / 2;
-    int const py = std::max(4, (sh - ph) / 2);
+    // Dim the world and show the real in-game tooltip preview on subpages.
+    g.fill(0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh), gPage == Page::Home ? 0x99000000u : 0xA0080A12u);
 
-    // Modal panel (fixed dark chrome so the selected tooltip theme stays legible).
-    g.fill(static_cast<float>(px), static_cast<float>(py), static_cast<float>(px + pw), static_cast<float>(py + ph), 0xF7191B24u);
-    g.fill(static_cast<float>(px), static_cast<float>(py), static_cast<float>(px + pw), static_cast<float>(py + 1), 0xFF7D86C8u);
-    g.fill(static_cast<float>(px), static_cast<float>(py + ph - 1), static_cast<float>(px + pw), static_cast<float>(py + ph), 0xFF34384Du);
-    g.fill(static_cast<float>(px), static_cast<float>(py), static_cast<float>(px + 1), static_cast<float>(py + ph), 0xFF7D86C8u);
-    g.fill(static_cast<float>(px + pw - 1), static_cast<float>(py), static_cast<float>(px + pw), static_cast<float>(py + ph), 0xFF34384Du);
+    if (gPage == Page::Home) {
+        int const titleScale = 2;
+        std::string const title = "Jade";
+        int const titleW = g.stringWidth(title, 2.0f);
+        g.drawString(title, (sw - titleW) / 2, sh / 3 - 20, 0xFFFFFFFFu, true, 2.0f);
+        std::string const subtitle = "Jade 风格目标信息 HUD · Bedrock LeviLamina";
+        int const subtitleW = g.stringWidth(subtitle, 0.85f);
+        g.drawString(subtitle, (sw - subtitleW) / 2, sh / 3 + 4, 0xFFB7B7B7u, true, 0.85f);
 
-    g.drawString("Jades 设置", px + 12, py + 7, 0xFFFFFFFFu, true, 1.0f);
-    std::string const hint = "Numpad0 开关 · ESC 关闭";
-    int const hintW = g.stringWidth(hint, 0.7f);
-    g.drawString(hint, px + pw - hintW - 12, py + 9, 0xFF9AA2C4u, true, 0.7f);
+        int const bw = std::min(132, (sw - 32) / 2 - 3);
+        int const bh = 18;
+        int const gap = 6;
+        int const by = sh / 2 - 10;
+        Rect const modBtn{sw / 2 - bw - 3, by, bw, bh};
+        Rect const pluginBtn{sw / 2 + 3, by, bw, bh};
+        Rect const doneBtn{sw / 2 - bw / 2, by + bh + 8, bw, bh};
+        drawStoneButton(g, modBtn, "模组设置", modBtn.contains(gMouseX, gMouseY));
+        drawStoneButton(g, pluginBtn, "插件设置", pluginBtn.contains(gMouseX, gMouseY));
+        drawStoneButton(g, doneBtn, "完成", doneBtn.contains(gMouseX, gMouseY));
+        gHits.push_back(HitRegion{modBtn, "root:mod"});
+        gHits.push_back(HitRegion{pluginBtn, "root:plugins"});
+        gHits.push_back(HitRegion{doneBtn, "root:done"});
+        g.flush();
+        return;
+    }
 
-    // Live palette preview of the currently selected tooltip theme.
-    Rect const previewRect{px + 12, py + 20, pw - 24, 26};
-    drawFilledFrame(g, previewRect, preview.panelBackground, preview.borderTop);
-    g.drawString("预览 Preview", previewRect.x + 8, previewRect.y + 6, preview.textPrimary, preview.shadow, 1.0f);
-    std::string const themeName(preview.displayName);
-    int const themeW = g.stringWidth(themeName, 0.85f);
-    g.drawString(themeName, previewRect.x + previewRect.w - themeW - 8, previewRect.y + 8, preview.textNamespace, preview.shadow, 0.85f);
-    // small progress / accent swatch
-    g.fill(static_cast<float>(previewRect.x + 8), static_cast<float>(previewRect.y + 19), static_cast<float>(previewRect.x + 78), static_cast<float>(previewRect.y + 21), preview.progressBack);
-    g.fill(static_cast<float>(previewRect.x + 8), static_cast<float>(previewRect.y + 19), static_cast<float>(previewRect.x + 54), static_cast<float>(previewRect.y + 20), preview.progressFill);
+    // REAL preview: same renderer, theme, alignment and card as the in-game HUD.
+    renderJadesPreview(context, client);
 
-    gSearchRect = Rect{px + 12, py + 51, pw - 24, 12};
-    drawFilledFrame(g, gSearchRect, 0xFF101219u, gSearchFocused ? 0xFF8D9AFFu : 0xFF3A4058u);
-    std::string searchText = gSearch.empty() ? std::string("搜索设置 (字母/数字)...") : gSearch;
-    if (gSearchFocused) searchText.push_back('_');
-    g.drawString(searchText, gSearchRect.x + 4, gSearchRect.y + 1, gSearch.empty() && !gSearchFocused ? 0xFF707894u : 0xFFF0F2FFu, false, 0.8f);
+    int const top = 46;
+    int const footerY = sh - 23;
+    bool const isMod = gPage == Page::ModSettings;
 
-    auto rows = filteredRows();
-    int const listY = py + 68;
-    int const footerH = 18;
-    int const listBottom = py + ph - footerH - 2;
-    int const rowH = 12;
+    // Bottom-right buttons.
+    int const btnH = 16;
+    int const saveW = 92;
+    Rect const saveBtn{sw - saveW - 8, footerY, saveW, btnH};
+    Rect const backBtn{sw - saveW - 8 - 62 - 4, footerY, 62, btnH};
+    drawStoneButton(g, backBtn, "返回", backBtn.contains(gMouseX, gMouseY), 0.85f);
+    drawStoneButton(g, saveBtn, "保存并退出", saveBtn.contains(gMouseX, gMouseY), 0.8f);
+    gHits.push_back(HitRegion{backBtn, "back"});
+    gHits.push_back(HitRegion{saveBtn, "save_exit"});
+
+    std::vector<UiRow> allRows = isMod ? buildModRows(gTab) : buildPluginRows();
+    std::string const query = toLower(gSearch);
+    std::vector<UiRow> rows;
+    for (auto const& row : allRows) {
+        if (matches(row.key, row.label, query)) rows.push_back(row);
+    }
+
+    Rect mainArea{};
+    if (isMod) {
+        Rect const sidebar{6, top, 116, sh - top - 28};
+        drawSidebarFrame(g, sidebar);
+
+        gSearchRect = Rect{sidebar.x + 5, sidebar.y + 5, sidebar.w - 10, 13};
+        drawSearchBox(g, gSearchRect, "搜索...");
+        gHits.push_back(HitRegion{gSearchRect, "search"});
+
+        int const tabY = gSearchRect.y + 17;
+        for (int i = 0; i < static_cast<int>(kModTabs.size()); ++i) {
+            Rect const tabRect{sidebar.x + 4, tabY + i * 15, sidebar.w - 8, 14};
+            bool const selected = i == gTab;
+            if (selected) {
+                g.fill(static_cast<float>(tabRect.x), static_cast<float>(tabRect.y), static_cast<float>(tabRect.x + tabRect.w), static_cast<float>(tabRect.y + tabRect.h), 0xFF2C3148u);
+                g.fill(static_cast<float>(tabRect.x), static_cast<float>(tabRect.y), static_cast<float>(tabRect.x + 2), static_cast<float>(tabRect.y + tabRect.h), 0xFF9BA8FFu);
+            } else if (tabRect.contains(gMouseX, gMouseY)) {
+                g.fill(static_cast<float>(tabRect.x), static_cast<float>(tabRect.y), static_cast<float>(tabRect.x + tabRect.w), static_cast<float>(tabRect.y + tabRect.h), 0xFF1F2233u);
+            }
+            g.drawString(std::string(kModTabs[static_cast<std::size_t>(i)]), tabRect.x + 7, tabRect.y + 2, selected ? 0xFFFFFFFFu : 0xFFC7C9D8u, false, 0.85f);
+            gHits.push_back(HitRegion{tabRect, "tab:" + std::to_string(i)});
+        }
+        mainArea = Rect{sidebar.x + sidebar.w + 8, top, sw - (sidebar.x + sidebar.w + 8) - 8, sh - top - 28};
+        g.drawString(std::string(kModTabs[static_cast<std::size_t>(gTab)]), mainArea.x + 6, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
+    } else {
+        mainArea = Rect{12, top, sw - 24, sh - top - 28};
+        g.drawString("插件设置", mainArea.x + 4, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
+        gSearchRect = Rect{mainArea.x + mainArea.w - 140, mainArea.y, 136, 13};
+        drawSearchBox(g, gSearchRect, "搜索...");
+        gHits.push_back(HitRegion{gSearchRect, "search"});
+    }
+
+    int const listY = mainArea.y + 18;
+    int const listBottom = footerY - 3;
+    int const rowH = 15;
     int const maxRows = std::max(1, (listBottom - listY) / rowH);
     gMaxScroll = std::max(0, static_cast<int>(rows.size()) - maxRows);
     gScroll = std::clamp(gScroll, 0, gMaxScroll);
 
-    gHits.clear();
-    gHits.push_back(HitRegion{gSearchRect, HitKind::Search, {}});
-
+    int const controlW = std::min(120, std::max(72, mainArea.w / 3));
     int visible = 0;
     for (int i = gScroll; i < static_cast<int>(rows.size()) && visible < maxRows; ++i, ++visible) {
-        auto const& row = rows[static_cast<std::size_t>(i)];
-        Rect const rr{px + 8, listY + visible * rowH, pw - 16, rowH - 1};
-        if (rr.contains(gMouseX, gMouseY)) {
-            g.fill(static_cast<float>(rr.x), static_cast<float>(rr.y), static_cast<float>(rr.x + rr.w), static_cast<float>(rr.y + rr.h), 0xFF272B3Au);
+        UiRow const& row = rows[static_cast<std::size_t>(i)];
+        Rect const rr{mainArea.x, listY + visible * rowH, mainArea.w, rowH - 2};
+        if (row.kind != RowKind::Info && rr.contains(gMouseX, gMouseY)) {
+            g.fill(static_cast<float>(rr.x), static_cast<float>(rr.y), static_cast<float>(rr.x + rr.w), static_cast<float>(rr.y + rr.h), 0xFF1C1E2Au);
         }
-        bool const isCycle = row.key == "theme" || row.key == "position" || row.key == "profile";
-        bool const on = rowValue(row.key) == "开";
-        g.drawString(std::string(row.label), rr.x + 6, rr.y + 1, 0xFFDDE2FFu, false, 0.85f);
-        std::string const value = rowValue(row.key);
-        int const valueW = g.stringWidth(value, 0.85f);
-        uint32_t const valueColor = isCycle ? 0xFFB8C4FFu : (on ? 0xFF8CFFA3u : 0xFFFF8E8Eu);
-        g.drawString(value, rr.x + rr.w - valueW - 6, rr.y + 1, valueColor, false, 0.85f);
-        gHits.push_back(HitRegion{rr, HitKind::Row, std::string(row.key)});
+        g.drawString(row.label, rr.x + 8, rr.y + 2, 0xFFE2E4F2u, true, 0.85f);
+
+        if (row.kind == RowKind::Info) {
+            int const vw = g.stringWidth(row.value, 0.85f);
+            g.drawString(row.value, rr.x + rr.w - vw - 8, rr.y + 2, 0xFF9AA1C5u, false, 0.85f);
+            continue;
+        }
+        Rect const ctrl{rr.x + rr.w - controlW - 4, rr.y, controlW, rr.h};
+        bool const hovered = ctrl.contains(gMouseX, gMouseY);
+        uint32_t textColor = 0xFFFFFFFFu;
+        std::string text = row.value;
+        if (row.kind == RowKind::Toggle) textColor = row.on ? 0xFF8CFFA3u : 0xFFFF8E8Eu;
+        drawStoneButton(g, ctrl, text, hovered, 0.8f, textColor);
+        gHits.push_back(HitRegion{ctrl, "row:" + row.key});
     }
+
     if (rows.empty()) {
-        g.drawString("没有匹配的设置项", px + 16, listY + 3, 0xFF9AA2C4u, false, 0.85f);
+        g.drawString("没有匹配的设置项", mainArea.x + 8, listY + 3, 0xFF9AA1C5u, false, 0.85f);
     }
 
     if (gMaxScroll > 0) {
+        int const trackY = listY;
         int const trackH = maxRows * rowH - 2;
         int const thumbH = std::max(6, trackH * maxRows / static_cast<int>(rows.size()));
-        int const thumbY = listY + (trackH - thumbH) * gScroll / std::max(1, gMaxScroll);
-        g.fill(static_cast<float>(px + pw - 7), static_cast<float>(listY), static_cast<float>(px + pw - 5), static_cast<float>(listY + trackH), 0xFF2A2E40u);
-        g.fill(static_cast<float>(px + pw - 7), static_cast<float>(thumbY), static_cast<float>(px + pw - 5), static_cast<float>(thumbY + thumbH), 0xFF8D9AFFu);
+        int const thumbY = trackY + (trackH - thumbH) * gScroll / std::max(1, gMaxScroll);
+        g.fill(static_cast<float>(mainArea.x + mainArea.w - 3), static_cast<float>(trackY), static_cast<float>(mainArea.x + mainArea.w - 1), static_cast<float>(trackY + trackH), 0xFF2A2E40u);
+        g.fill(static_cast<float>(mainArea.x + mainArea.w - 3), static_cast<float>(thumbY), static_cast<float>(mainArea.x + mainArea.w - 1), static_cast<float>(thumbY + thumbH), 0xFF8D9AFFu);
     }
-
-    // Footer buttons.
-    int const buttonY = py + ph - 17;
-    gResetRect = Rect{px + 12, buttonY, 79, 12};
-    gCloseRect = Rect{px + pw - 12 - 48, buttonY, 48, 12};
-    drawFilledFrame(g, gResetRect, 0xFF2A2E40u, 0xFF586080u);
-    drawFilledFrame(g, gCloseRect, 0xFF2A2E40u, 0xFF586080u);
-    g.drawString("重置 Reset", gResetRect.x + 5, gResetRect.y + 1, 0xFFDDE2FFu, false, 0.75f);
-    int const closeW = g.stringWidth("关闭 Close", 0.75f);
-    g.drawString("关闭 Close", gCloseRect.x + (gCloseRect.w - closeW) / 2, gCloseRect.y + 1, 0xFFDDE2FFu, false, 0.75f);
-    gHits.push_back(HitRegion{gResetRect, HitKind::Reset, {}});
-    gHits.push_back(HitRegion{gCloseRect, HitKind::Close, {}});
 
     g.flush();
 }

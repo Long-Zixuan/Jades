@@ -84,6 +84,11 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
         if (!target.valid()) {
             return;
         }
+        auto const& cfg = config::settingsConst();
+        if ((target.kind == TargetKind::Block && !cfg.showBlocks)
+            || (target.kind == TargetKind::Entity && !cfg.showEntities)) {
+            return;
+        }
 
         renderJadesHud(event.uiRenderContext(), *client, target);
     } catch (std::exception const& error) {

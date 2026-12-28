@@ -7,6 +7,8 @@ namespace jades::config {
 
 /// Client-side HUD configuration. Persisted under mods/jades/config/jades/.
 struct Settings {
+    bool showBlocks        = true;
+    bool showEntities      = true;
     bool showNamespace     = true;
     bool showTool          = true;
     bool showContainer     = true;
@@ -18,7 +20,7 @@ struct Settings {
     bool enableFluids      = true;
 
     std::string theme    = "dark";
-    std::string position = "top";
+    std::string position = "center";
     float       scale    = 1.0f;
     float       opacity  = 1.0f;
     int         profile  = 0;

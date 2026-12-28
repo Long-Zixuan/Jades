@@ -1,5 +1,6 @@
 #include "ui/JadesHud.h"
 
+#include "game/ItemStackUtil.h"
 #include "game/TargetInfo.h"
 #include "render/HudGraphics.h"
 #include "ui/PixelIcons.h"
@@ -397,29 +398,55 @@ void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, T
     }
     h += extraH;
 
-    int y = 10;
-    if (cfg.position == "center") {
-        y = std::max(8, (screenH - h) / 2);
-    } else if (cfg.position == "bottom") {
-        y = std::max(4, screenH - h - 8);
-    }
+    // The HUD always sits at the top. The configurable axis is horizontal:
+    // centered (default), left-aligned or right-aligned.
+    int const topY = 10;
+    auto const xFor = [&](int width) {
+        if (cfg.position == "left") return 8;
+        if (cfg.position == "right") return std::max(8, screenW - width - 8);
+        return (screenW - width) / 2;
+    };
+    int y = topY;
     if (y + h > screenH - 4) {
         y = std::max(4, screenH - h - 4);
     }
 
     if (useContainer) {
-        int const x = (screenW - container.width) / 2;
+        int const x = xFor(container.width);
         drawContainerCard(g, x, y, h, container, target, theme);
     } else if (isBlock) {
         int const w = blockCardWidth(g, target);
-        int const x = (screenW - w) / 2;
+        int const x = xFor(w);
         drawBlockCard(g, x, y, w, h, target, theme);
     } else {
         int const w = entityCardWidth(g, target);
-        int const x = (screenW - w) / 2;
+        int const x = xFor(w);
         drawEntityCard(g, x, y, w, h, target, theme);
     }
     g.flush();
+}
+
+void renderJadesPreview(MinecraftUIRenderContext& context, ClientInstance& client) {
+    TargetInfo sample{};
+    sample.kind         = TargetKind::Block;
+    sample.typeId       = "minecraft:grass_block";
+    sample.name         = "草方块";
+    sample.modNamespace = "minecraft";
+
+    sample.iconStack.reinit("minecraft:grass_block", 1, 0);
+    if (sample.iconStack.isNull() || !sample.iconStack.mItem) {
+        sample.iconStack.reinit("minecraft:stone", 1, 0);
+    }
+    clearPickupAnimation(sample.iconStack);
+    sample.hasItemIcon = !sample.iconStack.isNull() && static_cast<bool>(sample.iconStack.mItem);
+
+    sample.tool     = "锹";
+    sample.toolIcon = ToolIcon::Shovel;
+    sample.toolTier = 0;
+    sample.toolStack.reinit("minecraft:wooden_shovel", 1, 0);
+    clearPickupAnimation(sample.toolStack);
+    sample.canHarvest = true;
+    renderJadesHud(context, client, sample);
 }
 
 } // namespace jades
