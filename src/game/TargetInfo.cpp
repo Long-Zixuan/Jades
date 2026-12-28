@@ -16,10 +16,8 @@
 #include "mc/world/level/material/Material.h"
 #include "mc/deps/shared_types/v1_26_20/block/MaterialType.h"
 #include "mc/world/Container.h"
-#include "mc/world/item/DiggerItem.h"
 #include "mc/world/item/Item.h"
 #include "mc/world/item/ItemInstance.h"
-#include "mc/world/item/ItemTier.h"
 #include "mc/world/phys/HitResult.h"
 #include "mc/locale/I18n.h"
 #include "mc/locale/Localization.h"
@@ -268,7 +266,6 @@ int heldToolTier(ItemStack const& stack) {
         return -1;
     }
 
-    auto* const item = stack.mItem.get();
     // Prefer the stable vanilla item ids so the tier numbers are independent
     // of any SDK enum/level convention.
     std::string const id = toLowerAscii(stack.getTypeName());
@@ -280,12 +277,9 @@ int heldToolTier(ItemStack const& stack) {
         return 0;
     }
 
-    // Swords and custom diggers that are not exposed as DiggerItem use the
-    // standard Bedrock material prefixes. Shears/mace are handled without a
-    // tier requirement by the caller.
-    if (auto const* digger = dynamic_cast<DiggerItem const*>(item); digger != nullptr) {
-        return std::clamp(digger->mTier.mLevel, 0, 4);
-    }
+    // Unknown/custom tools stay at the wooden floor. Do not RTTI-cast game
+    // objects here: modded items can lack RTTI and MSVC then raises
+    // "Access violation - no RTTI data!" inside the render callback.
     return 0;
 }
 
@@ -430,8 +424,27 @@ ToolRequirement toolRequirementOf(Block const& block, ItemStack const* heldItem)
     return {std::move(label), bestIcon, canHarvest, tierFloor};
 }
 
+std::optional<std::string> thirdPartyLinkedItemId(Block const& block) {
+    std::string const blockId = block.getTypeName();
+    auto const        colon   = blockId.find(':');
+    if (colon == std::string::npos || blockId.substr(0, colon) == "minecraft") {
+        return std::nullopt;
+    }
+    std::string_view const suffix = "_block";
+    if (!std::string_view(blockId).ends_with(suffix)) {
+        return std::nullopt;
+    }
+    std::string candidate = blockId;
+    candidate.resize(candidate.size() - suffix.size());
+    if (candidate.size() <= colon + 1) {
+        return std::nullopt;
+    }
+    return candidate;
+}
+
 ItemStack makeBlockIconStack(Block const& block, BlockSource& region, BlockPos const& pos) {
     ItemStack stack{};
+    int       auxValue = 0;
 
     // Bed and data-driven/custom blocks do not always map back to an item via
     // ItemStack::reinit(block). The game's own pick-block conversion resolves
@@ -439,9 +452,10 @@ ItemStack makeBlockIconStack(Block const& block, BlockSource& region, BlockPos c
     try {
         ItemInstance instance = block.asItemInstance(region, pos, false);
         if (!instance.isNull()) {
+            auxValue = instance.getAuxValue();
             std::string itemType = instance.getTypeName();
             if (!itemType.empty()) {
-                stack.reinit(itemType, 1, instance.getAuxValue());
+                stack.reinit(itemType, 1, auxValue);
             }
         }
     } catch (std::exception const& error) {
@@ -461,6 +475,20 @@ ItemStack makeBlockIconStack(Block const& block, BlockSource& region, BlockPos c
             }
         }
     }
+    // Data-driven mod blocks often have a separate inventory item with a
+    // different id. For example Sophisticated Backpacks' placed
+    // `netherite_backpack_block` corresponds to item `netherite_backpack`.
+    // asItemInstance can return the automatic block item instead, which has no
+    // item-atlas icon and renders as an untinted/white silhouette in the HUD.
+    // Prefer the real linked item when the conventional `_block` suffix exists.
+    if (auto linkedId = thirdPartyLinkedItemId(block)) {
+        ItemStack linked{};
+        linked.reinit(*linkedId, 1, auxValue);
+        if (!linked.isNull() && linked.mItem) {
+            stack = std::move(linked);
+        }
+    }
+
     if (stack.isNull()) {
         stack.reinit(block.getTypeName(), 1, 0);
     }
