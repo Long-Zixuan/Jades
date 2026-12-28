@@ -457,10 +457,10 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
 
     if (gPage == Page::Home) {
         int const titleScale = 2;
-        std::string const title = "Jade";
+        std::string const title = "Jades";
         int const titleW = g.stringWidth(title, 2.0f);
         g.drawString(title, (sw - titleW) / 2, sh / 3 - 20, 0xFFFFFFFFu, true, 2.0f);
-        std::string const subtitle = "Jade 风格目标信息 HUD · Bedrock LeviLamina";
+        std::string const subtitle = "Jades是一款免费的开源模组";
         int const subtitleW = g.stringWidth(subtitle, 0.85f);
         g.drawString(subtitle, (sw - subtitleW) / 2, sh / 3 + 4, 0xFFB7B7B7u, true, 0.85f);
 
