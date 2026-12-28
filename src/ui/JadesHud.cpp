@@ -383,6 +383,7 @@ void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, T
 
     auto const& cfg   = config::settingsConst();
     auto const& theme = ui::themeById(cfg.theme);
+    g.setAlpha(cfg.opacity);
 
     bool const isBlock = target.kind == TargetKind::Block;
     bool const useContainer = isBlock && cfg.showContainer && target.hasContainer && screenW >= 220;

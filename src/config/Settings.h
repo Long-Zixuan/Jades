@@ -17,6 +17,14 @@ struct Settings {
     bool showArmor         = true;
     bool showEffects       = true;
     bool showDetailsOnShift = true;
+    bool showBrewing       = true;
+    bool showBeehive       = true;
+    bool showNoteBlock     = true;
+    bool showRedstone      = true;
+    bool showJukebox       = true;
+    bool showLectern       = true;
+    bool showSpawner       = true;
+    bool showItemFrame     = true;
     bool enableFluids      = true;
 
     std::string theme    = "dark";

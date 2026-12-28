@@ -43,6 +43,9 @@ public:
     /// vanilla 16x16 item size.
     void renderItem(ItemStack const& stack, float x, float y, float scale);
 
+    /// Multiplies the alpha of all subsequent fills, text and item icons.
+    void setAlpha(float alpha);
+
     void flush();
 
 private:
@@ -53,6 +56,7 @@ private:
     int                       mScreenWidth  = 0;
     int                       mScreenHeight = 0;
     float                     mGuiScale     = 1.0f;
+    float                     mAlpha        = 1.0f;
     bool                      mTextPending  = false;
     std::shared_ptr<Font>     mFont;
 

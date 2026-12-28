@@ -17,6 +17,19 @@
 #include "mc/deps/core/string/HashedString.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/BlockType.h"
+#include "mc/world/level/block/VanillaStates.h"
+#include "mc/world/level/block/actor/BlockActor.h"
+#include "mc/world/level/block/actor/BlockActorType.h"
+#include "mc/world/level/block/actor/BeehiveBlockActor.h"
+#include "mc/world/level/block/actor/BrewingStandBlockActor.h"
+#include "mc/world/level/block/actor/ComparatorBlockActor.h"
+#include "mc/world/level/block/actor/ItemFrameBlockActor.h"
+#include "mc/world/level/block/actor/JukeboxBlockActor.h"
+#include "mc/world/level/block/actor/LecternBlockActor.h"
+#include "mc/world/level/block/actor/MobSpawnerBlockActor.h"
+#include "mc/world/level/block/actor/NoteBlockActor.h"
+#include "mc/world/level/BaseMobSpawner.h"
+#include "mc/deps/shared_types/v1_26_20/block/NoteBlockInstrument.h"
 #include "mc/world/level/material/Material.h"
 #include "mc/deps/shared_types/v1_26_20/block/MaterialType.h"
 #include "mc/world/item/Item.h"
@@ -692,6 +705,160 @@ void appendEntityExtras(TargetInfo& info, Actor& actor, bool shiftDown) {
     }
 }
 
+
+std::string_view noteInstrumentName(SharedTypes::v1_26_20::NoteBlockInstrument instrument) {
+    static constexpr std::array<std::string_view, 27> kNames{
+        "竖琴", "底鼓", "军鼓", "踩镲", "贝斯", "长笛", "钟", "吉他", "风铃",
+        "木琴", "铁木琴", "牛铃", "迪吉里杜管", "Bit", "班卓琴", "Pling", "小号",
+        "生锈小号", "风化小号", "氧化小号", "僵尸", "骷髅", "苦力怕", "末影龙",
+        "凋灵骷髅", "猪灵", "无",
+    };
+    auto const index = static_cast<std::size_t>(instrument);
+    return index < kNames.size() ? kNames[index] : "无";
+}
+
+void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& pos, Block const& block) {
+    auto const& cfg = config::settingsConst();
+    auto const& id = info.typeId;
+
+    try {
+        if (cfg.showRedstone) {
+            if (auto signal = block.getState<int>(VanillaStates::RedstoneSignal()); signal && *signal > 0) {
+                info.extraLines.push_back(InfoLine{"红石信号: " + std::to_string(*signal)});
+            }
+            if (auto open = block.getState<bool>(VanillaStates::OpenBit())) {
+                info.extraLines.push_back(InfoLine{std::string("开启: ") + (*open ? "是" : "否")});
+            }
+            if (auto delay = block.getState<int>(VanillaStates::RepeaterDelay())) {
+                info.extraLines.push_back(InfoLine{"延迟: " + std::to_string(*delay) + " 刻"});
+            }
+        }
+        if (cfg.showBeehive && (id.find("beehive") != std::string::npos || id.find("bee_nest") != std::string::npos)) {
+            int honey = 0;
+            if (auto level = block.getState<int>(VanillaStates::BeehiveHoneyLevel())) honey = *level;
+            info.extraLines.push_back(InfoLine{"蜂蜜等级: " + std::to_string(honey) + " / 5"});
+        }
+    } catch (...) {
+    }
+
+    BlockActor* rawActor = region.getBlockEntity(pos);
+    if (rawActor == nullptr) return;
+
+    try {
+        switch (rawActor->getType()) {
+        case BlockActorType::BrewingStand: {
+            if (!cfg.showBrewing) break;
+            auto* stand = static_cast<BrewingStandBlockActor*>(rawActor);
+            int const brewTime = stand->mBrewTime;
+            int const fuel = stand->mFuelAmount;
+            if (brewTime > 0) {
+                int const pct = std::clamp((400 - std::clamp(brewTime, 0, 400)) * 100 / 400, 0, 100);
+                info.extraLines.push_back(InfoLine{"酿造进度: " + std::to_string(pct) + "%"});
+            } else {
+                info.extraLines.push_back(InfoLine{"酿造进度: 空闲"});
+            }
+            if (fuel > 0) info.extraLines.push_back(InfoLine{"燃料: " + std::to_string(fuel)});
+            break;
+        }
+        case BlockActorType::Beehive: {
+            if (!cfg.showBeehive) break;
+            auto* hive = static_cast<BeehiveBlockActor*>(rawActor);
+            info.extraLines.push_back(InfoLine{"蜜蜂: " + std::to_string(hive->mOccupants.get().size())});
+            break;
+        }
+        case BlockActorType::Music: {
+            if (!cfg.showNoteBlock) break;
+            auto* note = static_cast<NoteBlockActor*>(rawActor);
+            int const value = static_cast<int>(note->mNote);
+            std::string line = "音符: " + std::to_string(value) + " / 24";
+            if (auto instrument = NoteBlockActor::getInstrument(region, pos)) {
+                line += " · " + std::string(noteInstrumentName(*instrument));
+            }
+            info.extraLines.push_back(InfoLine{std::move(line)});
+            break;
+        }
+        case BlockActorType::Jukebox: {
+            if (!cfg.showJukebox) break;
+            auto* jukebox = static_cast<JukeboxBlockActor*>(rawActor);
+            ItemStack const& record = jukebox->mRecord.get();
+            if (!record.isNull() && record.mItem) {
+                InfoLine line{};
+                line.text = "唱片: " + cleanText(record.getHoverName());
+                line.icon = record;
+                clearPickupAnimation(line.icon);
+                line.hasIcon = true;
+                info.extraLines.push_back(std::move(line));
+            }
+            break;
+        }
+        case BlockActorType::Lectern: {
+            if (!cfg.showLectern) break;
+            auto* lectern = static_cast<LecternBlockActor*>(rawActor);
+            ItemStack const& book = lectern->mBook.get();
+            if (!book.isNull() && book.mItem) {
+                InfoLine line{};
+                line.text = "书: " + cleanText(book.getHoverName());
+                line.icon = book;
+                clearPickupAnimation(line.icon);
+                line.hasIcon = true;
+                info.extraLines.push_back(std::move(line));
+                int const total = lectern->mTotalPages;
+                if (total > 0) {
+                    info.extraLines.push_back(InfoLine{
+                        "页: " + std::to_string(std::clamp(lectern->mPage + 1, 1, total)) + " / " + std::to_string(total)
+                    });
+                }
+            }
+            break;
+        }
+        case BlockActorType::MobSpawner: {
+            if (!cfg.showSpawner) break;
+            auto* spawner = static_cast<MobSpawnerBlockActor*>(rawActor);
+            auto const& base = spawner->mSpawner.get();
+            if (base) {
+                std::string entityId = base->mActorDefId.get().mFullName.get();
+                if (entityId.empty()) entityId = base->mActorDefId.get().mIdentifier.get();
+                if (!entityId.empty()) {
+                    info.extraLines.push_back(InfoLine{"刷怪笼: " + humanizeIdentifier(entityId)});
+                }
+            }
+            break;
+        }
+        case BlockActorType::ItemFrame:
+        case BlockActorType::GlowItemFrame: {
+            if (!cfg.showItemFrame) break;
+            auto* frame = static_cast<ItemFrameBlockActor*>(rawActor);
+            auto const& instance = frame->mItem.get();
+            if (!instance.isNull()) {
+                std::string const name = cleanText(instance.getHoverName());
+                int const count = static_cast<int>(instance.mCount);
+                InfoLine line{};
+                line.text = "展示: " + (name.empty() ? humanizeIdentifier(instance.getTypeName()) : name);
+                if (count > 1) line.text += " x" + std::to_string(count);
+                ItemStack icon{};
+                icon.reinit(instance.getTypeName(), 1, instance.getAuxValue());
+                if (!icon.isNull() && icon.mItem) {
+                    clearPickupAnimation(icon);
+                    line.icon = icon;
+                    line.hasIcon = true;
+                }
+                info.extraLines.push_back(std::move(line));
+            }
+            break;
+        }
+        case BlockActorType::Comparator: {
+            if (!cfg.showRedstone) break;
+            auto* comparator = static_cast<ComparatorBlockActor*>(rawActor);
+            info.extraLines.push_back(InfoLine{"比较器输出: " + std::to_string(comparator->mOutput)});
+            break;
+        }
+        default:
+            break;
+        }
+    } catch (...) {
+    }
+}
+
 } // namespace
 
 bool isGameplayHud(ClientInstance const& client, std::string const& renderingScreen) {
@@ -757,6 +924,7 @@ TargetInfo queryTarget(ClientInstance& client) {
             }
         }
         client::fillContainerPreview(info, *region, static_cast<int>(player->getDimensionId()), hit.mBlock);
+        appendBlockExtras(info, *region, hit.mBlock, block);
         return info;
     }
 

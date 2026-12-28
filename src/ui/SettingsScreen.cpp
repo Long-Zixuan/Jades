@@ -116,10 +116,13 @@ std::vector<UiRow> buildModRows(int tab) {
         rows.push_back(toggleRow("showNamespace", "显示来源模组", cfg.showNamespace));
         rows.push_back(cycleRow("profile", "配置档案", std::to_string(cfg.profile) + " / 3"));
         break;
-    case 1:
+    case 1: {
         rows.push_back(cycleRow("theme", "主题", std::string(themeById(cfg.theme).displayName)));
         rows.push_back(cycleRow("position", "水平对齐", config::positionLabel(cfg.position)));
+        int const opacityPct = static_cast<int>(cfg.opacity * 100.0f + 0.5f);
+        rows.push_back(cycleRow("opacity", "不透明度", std::to_string(opacityPct) + "%"));
         break;
+    }
     case 2:
         rows.push_back(infoRow("info:numpad0", "打开设置界面", "小键盘 0"));
         rows.push_back(infoRow("info:numpad1", "显示 / 隐藏 HUD", "小键盘 1"));
@@ -141,6 +144,14 @@ std::vector<UiRow> buildPluginRows() {
     rows.push_back(toggleRow("showDetailsOnShift", "按住 Shift 显示详细信息", cfg.showDetailsOnShift));
     rows.push_back(toggleRow("showTool", "采掘工具与等级", cfg.showTool));
     rows.push_back(toggleRow("showContainer", "容器内容预览", cfg.showContainer));
+    rows.push_back(toggleRow("showBrewing", "酿造进度", cfg.showBrewing));
+    rows.push_back(toggleRow("showBeehive", "蜂箱", cfg.showBeehive));
+    rows.push_back(toggleRow("showNoteBlock", "音符盒", cfg.showNoteBlock));
+    rows.push_back(toggleRow("showRedstone", "红石信息", cfg.showRedstone));
+    rows.push_back(toggleRow("showJukebox", "唱片机", cfg.showJukebox));
+    rows.push_back(toggleRow("showLectern", "讲台", cfg.showLectern));
+    rows.push_back(toggleRow("showSpawner", "刷怪笼", cfg.showSpawner));
+    rows.push_back(toggleRow("showItemFrame", "物品展示框", cfg.showItemFrame));
     return rows;
 }
 
@@ -156,7 +167,24 @@ void applyRow(std::string_view key) {
     else if (key == "showDetailsOnShift") cfg.showDetailsOnShift = !cfg.showDetailsOnShift;
     else if (key == "showTool") cfg.showTool = !cfg.showTool;
     else if (key == "showContainer") cfg.showContainer = !cfg.showContainer;
+    else if (key == "showBrewing") cfg.showBrewing = !cfg.showBrewing;
+    else if (key == "showBeehive") cfg.showBeehive = !cfg.showBeehive;
+    else if (key == "showNoteBlock") cfg.showNoteBlock = !cfg.showNoteBlock;
+    else if (key == "showRedstone") cfg.showRedstone = !cfg.showRedstone;
+    else if (key == "showJukebox") cfg.showJukebox = !cfg.showJukebox;
+    else if (key == "showLectern") cfg.showLectern = !cfg.showLectern;
+    else if (key == "showSpawner") cfg.showSpawner = !cfg.showSpawner;
+    else if (key == "showItemFrame") cfg.showItemFrame = !cfg.showItemFrame;
     else if (key == "theme") cfg.theme = std::string(nextThemeId(cfg.theme));
+    else if (key == "opacity") {
+        static constexpr int kSteps[] = {100, 90, 80, 70, 60, 50, 40, 30, 20};
+        int const pct = static_cast<int>(cfg.opacity * 100.0f + 0.5f);
+        int next = 100;
+        for (std::size_t i = 0; i < std::size(kSteps); ++i) {
+            if (kSteps[i] == pct) { next = kSteps[(i + 1) % std::size(kSteps)]; break; }
+        }
+        cfg.opacity = static_cast<float>(next) / 100.0f;
+    }
     else if (key == "position") {
         auto const& names = config::positionNames();
         auto it = std::find(names.begin(), names.end(), cfg.position);
