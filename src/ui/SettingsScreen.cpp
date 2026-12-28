@@ -141,7 +141,6 @@ std::vector<UiRow> buildPluginRows() {
     rows.push_back(toggleRow("showHealth", "生命值", cfg.showHealth));
     rows.push_back(toggleRow("showArmor", "护甲", cfg.showArmor));
     rows.push_back(toggleRow("showEffects", "状态效果", cfg.showEffects));
-    rows.push_back(toggleRow("showDetailsOnShift", "按住 Shift 显示详细信息", cfg.showDetailsOnShift));
     rows.push_back(toggleRow("showTool", "采掘工具与等级", cfg.showTool));
     rows.push_back(toggleRow("showContainer", "容器内容预览", cfg.showContainer));
     rows.push_back(toggleRow("showBrewing", "酿造进度", cfg.showBrewing));
@@ -152,6 +151,8 @@ std::vector<UiRow> buildPluginRows() {
     rows.push_back(toggleRow("showLectern", "讲台", cfg.showLectern));
     rows.push_back(toggleRow("showSpawner", "刷怪笼", cfg.showSpawner));
     rows.push_back(toggleRow("showItemFrame", "物品展示框", cfg.showItemFrame));
+    rows.push_back(toggleRow("showVillager", "村民职业", cfg.showVillager));
+    rows.push_back(toggleRow("showHorse", "马匹属性", cfg.showHorse));
     return rows;
 }
 
@@ -164,7 +165,6 @@ void applyRow(std::string_view key) {
     else if (key == "showHealth") cfg.showHealth = !cfg.showHealth;
     else if (key == "showArmor") cfg.showArmor = !cfg.showArmor;
     else if (key == "showEffects") cfg.showEffects = !cfg.showEffects;
-    else if (key == "showDetailsOnShift") cfg.showDetailsOnShift = !cfg.showDetailsOnShift;
     else if (key == "showTool") cfg.showTool = !cfg.showTool;
     else if (key == "showContainer") cfg.showContainer = !cfg.showContainer;
     else if (key == "showBrewing") cfg.showBrewing = !cfg.showBrewing;
@@ -175,6 +175,8 @@ void applyRow(std::string_view key) {
     else if (key == "showLectern") cfg.showLectern = !cfg.showLectern;
     else if (key == "showSpawner") cfg.showSpawner = !cfg.showSpawner;
     else if (key == "showItemFrame") cfg.showItemFrame = !cfg.showItemFrame;
+    else if (key == "showVillager") cfg.showVillager = !cfg.showVillager;
+    else if (key == "showHorse") cfg.showHorse = !cfg.showHorse;
     else if (key == "theme") cfg.theme = std::string(nextThemeId(cfg.theme));
     else if (key == "opacity") {
         static constexpr int kSteps[] = {100, 90, 80, 70, 60, 50, 40, 30, 20};

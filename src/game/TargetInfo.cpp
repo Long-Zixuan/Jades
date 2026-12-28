@@ -14,6 +14,11 @@
 #include "mc/world/effect/MobEffect.h"
 #include "mc/world/effect/MobEffectInstance.h"
 #include "mc/world/level/BlockSource.h"
+#include "mc/safety/RedactableString.h"
+#include "mc/world/level/Level.h"
+#include "mc/world/attribute/SharedAttributes.h"
+#include "mc/world/attribute/AttributeInstance.h"
+#include "mc/world/attribute/AttributeInstanceConstRef.h"
 #include "mc/deps/core/string/HashedString.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/BlockType.h"
@@ -50,10 +55,6 @@
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#include <windows.h>
-#pragma comment(lib, "user32")
-#endif
 
 namespace jades {
 
@@ -618,7 +619,48 @@ std::string formatEffectDuration(int ticks) {
     return buffer;
 }
 
-void appendEntityExtras(TargetInfo& info, Actor& actor, bool shiftDown) {
+
+std::string discTitleFromType(std::string id) {
+    if (auto colon = id.find(':'); colon != std::string::npos) id.erase(0, colon + 1);
+    for (std::string const& prefix : {"music_disc_", "record_", "music_disc.", "record."}) {
+        if (id.starts_with(prefix)) {
+            id.erase(0, prefix.size());
+            break;
+        }
+    }
+    return humanizeIdentifier(id);
+}
+
+std::string getMusicDiscTitle(ItemStack const& record, BlockSource& region) {
+    std::string generic = cleanText(record.getHoverName());
+    std::string chosen;
+    try {
+        if (record.mItem) {
+            Bedrock::Safety::RedactableString hover{std::string{}};
+            record.mItem->appendFormattedHovertext(record, region.getLevel(), hover, false);
+            std::string raw = hover.mUnredactedString;
+            std::string part;
+            auto consider = [&](std::string const& text) {
+                std::string const line = cleanText(text);
+                if (line.empty()) return;
+                if (line == generic) return;
+                if (!chosen.empty()) chosen += " · ";
+                chosen += line;
+            };
+            for (size_t i = 0; i < raw.size(); ++i) {
+                char const c = raw[i];
+                if (c == '\n') { consider(part); part.clear(); }
+                else if (c != '\r') part.push_back(c);
+            }
+            consider(part);
+        }
+    } catch (...) {
+    }
+    if (chosen.empty()) chosen = discTitleFromType(record.getTypeName());
+    return chosen;
+}
+
+void appendEntityExtras(TargetInfo& info, Actor& actor) {
     auto const& cfg = config::settingsConst();
 
     try {
@@ -700,8 +742,35 @@ void appendEntityExtras(TargetInfo& info, Actor& actor, bool shiftDown) {
     } catch (...) {
     }
 
-    if (cfg.showDetailsOnShift && shiftDown) {
-        info.extraLines.push_back(InfoLine{"类型: " + info.typeId});
+    try {
+        if (cfg.showVillager && (info.typeId == "minecraft:villager" || info.typeId == "minecraft:villager_v2")) {
+            static constexpr std::array<std::string_view, 15> kProfessions{
+                "无业", "农民", "图书管理员", "盔甲匠", "牧师", "武器匠", "工具匠",
+                "屠夫", "制图师", "渔夫", "牧羊人", "制箭师", "皮革匠", "石匠", "傻子",
+            };
+            int const variant = actor.getVariant();
+            std::string profession = (variant >= 0 && variant < static_cast<int>(kProfessions.size()))
+                                       ? std::string(kProfessions[static_cast<size_t>(variant)])
+                                       : "未知";
+            info.extraLines.push_back(InfoLine{"村民职业: " + profession});
+        }
+        if (cfg.showHorse
+            && (info.typeId.find("horse") != std::string::npos || info.typeId.find("donkey") != std::string::npos
+                || info.typeId.find("mule") != std::string::npos || info.typeId.find("llama") != std::string::npos)) {
+            auto speedRef = actor.getAttribute(SharedAttributes::MOVEMENT_SPEED());
+            if (auto const* speed = speedRef.mPtr) {
+                char buf[48]{};
+                std::snprintf(buf, sizeof(buf), "移动速度: %.2f", static_cast<float>(speed->mCurrentValue));
+                info.extraLines.push_back(InfoLine{buf});
+            }
+            auto jumpRef = actor.getAttribute(SharedAttributes::JUMP_STRENGTH());
+            if (auto const* jump = jumpRef.mPtr) {
+                char buf[48]{};
+                std::snprintf(buf, sizeof(buf), "跳跃力度: %.2f", static_cast<float>(jump->mCurrentValue));
+                info.extraLines.push_back(InfoLine{buf});
+            }
+        }
+    } catch (...) {
     }
 }
 
@@ -783,7 +852,7 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             ItemStack const& record = jukebox->mRecord.get();
             if (!record.isNull() && record.mItem) {
                 InfoLine line{};
-                line.text = "唱片: " + cleanText(record.getHoverName());
+                line.text = "正在播放: " + getMusicDiscTitle(record, region);
                 line.icon = record;
                 clearPickupAnimation(line.icon);
                 line.hasIcon = true;
@@ -945,11 +1014,7 @@ TargetInfo queryTarget(ClientInstance& client) {
         info.name         = localizedActorName(*actor, id);
         info.health       = actor->getHealth();
         info.maxHealth    = actor->getMaxHealth();
-        bool shiftDown = false;
-#if defined(_WIN32)
-        shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-#endif
-        appendEntityExtras(info, *actor, shiftDown);
+        appendEntityExtras(info, *actor);
         return info;
     }
 

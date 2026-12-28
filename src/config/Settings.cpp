@@ -74,7 +74,6 @@ nlohmann::json toJson(Settings const& s) {
     j["showHealth"]          = s.showHealth;
     j["showArmor"]           = s.showArmor;
     j["showEffects"]         = s.showEffects;
-    j["showDetailsOnShift"]  = s.showDetailsOnShift;
     j["showBrewing"]         = s.showBrewing;
     j["showBeehive"]         = s.showBeehive;
     j["showNoteBlock"]       = s.showNoteBlock;
@@ -83,6 +82,8 @@ nlohmann::json toJson(Settings const& s) {
     j["showLectern"]         = s.showLectern;
     j["showSpawner"]         = s.showSpawner;
     j["showItemFrame"]       = s.showItemFrame;
+    j["showVillager"]        = s.showVillager;
+    j["showHorse"]           = s.showHorse;
     j["enableFluids"]        = s.enableFluids;
     j["theme"]               = s.theme;
     j["position"]            = s.position;
@@ -106,7 +107,6 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "showHealth", next.showHealth);
     readValue(j, "showArmor", next.showArmor);
     readValue(j, "showEffects", next.showEffects);
-    readValue(j, "showDetailsOnShift", next.showDetailsOnShift);
     readValue(j, "showBrewing", next.showBrewing);
     readValue(j, "showBeehive", next.showBeehive);
     readValue(j, "showNoteBlock", next.showNoteBlock);
@@ -115,6 +115,8 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "showLectern", next.showLectern);
     readValue(j, "showSpawner", next.showSpawner);
     readValue(j, "showItemFrame", next.showItemFrame);
+    readValue(j, "showVillager", next.showVillager);
+    readValue(j, "showHorse", next.showHorse);
     readValue(j, "enableFluids", next.enableFluids);
     readValue(j, "theme", next.theme);
     readValue(j, "position", next.position);
