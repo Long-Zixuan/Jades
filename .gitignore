@@ -1,0 +1,45 @@
+# xmake / LeviBuildScript build outputs
+/.xmake/
+/build/
+/bin/
+/dist/
+
+# Compiler and linker intermediates
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+*.idb
+*.pch
+*.ipch
+*.iobj
+*.ipdb
+*.res
+*.rc.obj
+*.user
+
+# IDE and editor state
+/.vs/
+/.idea/
+/.vscode/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Crash dumps, logs and local packaging scratch files
+*.dmp
+*.log
+logs.txt
+*.tmp
+/dist/.stage/
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store

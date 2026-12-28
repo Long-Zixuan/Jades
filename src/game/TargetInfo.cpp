@@ -1,0 +1,445 @@
+#include "game/TargetInfo.h"
+
+#include "ll/api/service/Bedrock.h"
+
+#include "mc/client/game/ClientInstance.h"
+#include "mc/world/actor/Actor.h"
+#include "mc/client/player/LocalPlayer.h"
+#include "mc/world/actor/player/Player.h"
+#include "mc/world/level/BlockSource.h"
+#include "mc/world/level/block/Block.h"
+#include "mc/world/level/block/BlockType.h"
+#include "mc/world/level/material/Material.h"
+#include "mc/deps/shared_types/v1_26_20/block/MaterialType.h"
+#include "mc/world/phys/HitResult.h"
+#include "mc/locale/I18n.h"
+#include "mc/locale/Localization.h"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace jades {
+
+namespace {
+
+constexpr std::array<std::string_view, 7> kToolNames{
+    "镐",
+    "斧",
+    "锹",
+    "锄",
+    "剪刀",
+    "剑",
+    "锤",
+};
+
+constexpr size_t toolIndex(ToolIcon icon) noexcept {
+    return static_cast<size_t>(icon) - 1;
+}
+
+std::string toLowerAscii(std::string value) {
+    for (char& c : value) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    return value;
+}
+
+bool isAsciiAlnum(char c) {
+    unsigned char const u = static_cast<unsigned char>(c);
+    return (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9');
+}
+
+bool hasWord(std::string const& haystack, std::string_view word) {
+    size_t pos = 0;
+    while ((pos = haystack.find(word, pos)) != std::string::npos) {
+        bool const leftOk  = pos == 0 || !isAsciiAlnum(haystack[pos - 1]);
+        bool const rightOk = pos + word.size() >= haystack.size() || !isAsciiAlnum(haystack[pos + word.size()]);
+        if (leftOk && rightOk) {
+            return true;
+        }
+        pos += word.size();
+    }
+    return false;
+}
+
+std::string cleanText(std::string text) {
+    std::string out;
+    out.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        unsigned char const c = static_cast<unsigned char>(text[i]);
+        // Bedrock formatting codes are UTF-8 for U+00A7 followed by one
+        // selector character. The custom font renderer draws them literally.
+        if (c == 0xC2 && i + 2 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0xA7) {
+            i += 3;
+            continue;
+        }
+        if (c == '\n' || c == '\r' || c == '\t') {
+            out.push_back(' ');
+            ++i;
+            continue;
+        }
+        out.push_back(static_cast<char>(c));
+        ++i;
+    }
+
+    auto const first = out.find_first_not_of(' ');
+    if (first == std::string::npos) {
+        return {};
+    }
+    auto const last = out.find_last_not_of(' ');
+    return out.substr(first, last - first + 1);
+}
+
+bool looksLikeTranslationKey(std::string const& text) {
+    return text.starts_with("tile.") || text.starts_with("block.") || text.starts_with("item.")
+        || text.starts_with("entity.");
+}
+
+std::string translateGameKey(std::string const& key) {
+    if (key.empty()) {
+        return {};
+    }
+    try {
+        auto loc = getI18n().getCurrentLanguage();
+        std::string translated = getI18n().get(key, std::vector<std::string>{}, loc);
+        if (translated.empty() || translated == key) {
+            return {};
+        }
+        return cleanText(std::move(translated));
+    } catch (...) {
+        return {};
+    }
+}
+
+std::string humanizeIdentifier(std::string const& id) {
+    std::string value = id;
+    if (auto const colon = value.rfind(':'); colon != std::string::npos) {
+        value.erase(0, colon + 1);
+    }
+
+    std::string out;
+    out.reserve(value.size());
+    bool startOfWord = true;
+    for (char const c : value) {
+        bool const separator = c == '_' || c == '-' || c == '.' || c == '/';
+        if (separator) {
+            if (!out.empty() && out.back() != ' ') {
+                out.push_back(' ');
+            }
+            startOfWord = true;
+            continue;
+        }
+        char const ch = startOfWord && c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+        out.push_back(ch);
+        startOfWord = false;
+    }
+    return out.empty() ? value : out;
+}
+
+std::string namespaceOf(std::string const& id) {
+    auto const colon = id.find(':');
+    if (colon == std::string::npos || colon == 0) {
+        return "未知";
+    }
+    return id.substr(0, colon);
+}
+
+std::optional<ToolIcon> classifyToolText(std::string const& text) {
+    std::string const haystack = toLowerAscii(text);
+
+    // Boundaries keep "axe" from matching "pickaxe" and "mace" from matching
+    // item names such as "furnace".
+    if (hasWord(haystack, "pickaxe")) return ToolIcon::Pickaxe;
+    if (hasWord(haystack, "shears")) return ToolIcon::Shears;
+    if (hasWord(haystack, "shovel") || hasWord(haystack, "spade")) return ToolIcon::Shovel;
+    if (hasWord(haystack, "hoe")) return ToolIcon::Hoe;
+    if (hasWord(haystack, "sword")) return ToolIcon::Sword;
+    if (hasWord(haystack, "mace")) return ToolIcon::Mace;
+    if (hasWord(haystack, "axe")) return ToolIcon::Axe;
+    return std::nullopt;
+}
+
+ToolIcon fallbackToolByMaterial(Block const& block) {
+    using MaterialType = SharedTypes::v1_26_20::MaterialType;
+
+    switch (block.getMaterial().mType) {
+    case MaterialType::Dirt:
+        return ToolIcon::Shovel;
+    case MaterialType::Wood:
+        return ToolIcon::Axe;
+    case MaterialType::Metal:
+    case MaterialType::Grate:
+    case MaterialType::StoneDecoration:
+    case MaterialType::Ice:
+        return ToolIcon::Pickaxe;
+    case MaterialType::Leaves:
+        return ToolIcon::Shears;
+    default:
+        return ToolIcon::None;
+    }
+}
+
+void clearPickupAnimation(ItemStackBase& stack) {
+    stack.mShowPickUp  = false;
+    stack.mWasPickedUp = false;
+    stack.mPickupTime  = {};
+}
+
+std::string_view iconItemForTool(ToolIcon icon) {
+    // The icon in the reference is the vanilla wooden pickaxe. Use the actual
+    // wooden tool items for all tool categories so the game renderer supplies
+    // authentic 16x16 sprites (and resource-pack overrides work automatically).
+    switch (icon) {
+    case ToolIcon::Pickaxe:
+        return "minecraft:wooden_pickaxe";
+    case ToolIcon::Axe:
+        return "minecraft:wooden_axe";
+    case ToolIcon::Shovel:
+        return "minecraft:wooden_shovel";
+    case ToolIcon::Hoe:
+        return "minecraft:wooden_hoe";
+    case ToolIcon::Shears:
+        return "minecraft:shears";
+    case ToolIcon::Sword:
+        return "minecraft:wooden_sword";
+    case ToolIcon::Mace:
+        return "minecraft:mace";
+    default:
+        return {};
+    }
+}
+
+struct ToolProbe {
+    ToolIcon         icon;
+    std::string_view itemId;
+};
+
+// Highest-tier representatives make item-specific speed entries (which may be
+// tier-gated) select the maximum speed for each tool family. The icon shown to
+// the user is a separate wooden item id from iconItemForTool().
+constexpr std::array<ToolProbe, 7> kToolProbes{{
+    {ToolIcon::Pickaxe, "minecraft:netherite_pickaxe"},
+    {ToolIcon::Axe, "minecraft:netherite_axe"},
+    {ToolIcon::Shovel, "minecraft:netherite_shovel"},
+    {ToolIcon::Hoe, "minecraft:netherite_hoe"},
+    {ToolIcon::Shears, "minecraft:shears"},
+    {ToolIcon::Sword, "minecraft:netherite_sword"},
+    {ToolIcon::Mace, "minecraft:mace"},
+}};
+
+float probeDestroySpeed(Block const& block, std::string_view itemId) {
+    if (itemId.empty()) {
+        return 0.0f;
+    }
+    ItemStack stack{};
+    stack.reinit(itemId, 1, 0);
+    if (stack.isNull()) {
+        return 0.0f;
+    }
+    clearPickupAnimation(stack);
+    float const speed = block.getDestroySpeed(stack);
+    return std::isfinite(speed) ? speed : 0.0f;
+}
+
+struct ToolRequirement {
+    std::string label      = "任意工具";
+    ToolIcon    icon       = ToolIcon::None;
+    bool        canHarvest = true;
+};
+
+ToolRequirement toolRequirementOf(Block const& block, ItemStack const* heldItem) {
+    auto const& blockType = block.getBlockType();
+    auto const  heldKind  = heldItem != nullptr && !heldItem->isNull()
+                              ? classifyToolText(heldItem->getTypeName())
+                              : std::nullopt;
+
+    // Ask the game's actual block logic instead of decoding ItemDescriptor
+    // tags from the mining component. This works for vanilla C++ blocks whose
+    // data-driven item_specific_speeds list is empty or not materialized in the
+    // client-visible descriptor (stone used to fall through as "?").
+    ItemStack const empty{};
+    float const     handSpeed = block.getDestroySpeed(empty);
+    float           bestSpeed = std::isfinite(handSpeed) ? handSpeed : 0.0f;
+    ToolIcon        bestIcon  = ToolIcon::None;
+
+    for (auto const& probe : kToolProbes) {
+        float const speed = probeDestroySpeed(block, probe.itemId);
+        // A positive speed AND a speed-up over the empty hand identifies the
+        // preferred tool. Compare groups explicitly below rather than picking
+        // a tool from material guesses.
+        if (speed > 0.0f && speed > bestSpeed + 1e-4f) {
+            bestSpeed = speed;
+            bestIcon  = probe.icon;
+        }
+    }
+
+    // Fallback only when probing yields nothing. In particular, vanilla stone
+    // has no data-driven item-specific-speed entry on some code paths; a block
+    // that explicitly requires a correct tool and exposes no tool type falls
+    // back to the common pickaxe family instead of rendering "?".
+    if (bestIcon == ToolIcon::None) {
+        bestIcon = fallbackToolByMaterial(block);
+        if (bestIcon == ToolIcon::None && blockType.mRequiresCorrectToolForDrops) {
+            bestIcon = ToolIcon::Pickaxe;
+        }
+    }
+
+    bool canHarvest = true;
+    if (blockType.mRequiresCorrectToolForDrops) {
+        // Red X means "cannot obtain drops with the held item", not "slower
+        // than the recommended tool". Grass, dirt and wood do not require a
+        // correct tool for drops: bare hands are valid, so they never get X.
+        float heldSpeed = 0.0f;
+        if (heldItem != nullptr && !heldItem->isNull()) {
+            heldSpeed = block.getDestroySpeed(*heldItem);
+            if (!std::isfinite(heldSpeed)) {
+                heldSpeed = 0.0f;
+            }
+        }
+        bool const typeMatches = bestIcon != ToolIcon::None
+                                   ? (heldKind && *heldKind == bestIcon)
+                                   : (heldSpeed > 0.0f);
+        canHarvest = heldItem != nullptr && !heldItem->isNull() && heldSpeed > 0.0f && typeMatches;
+    }
+
+    std::string label = bestIcon != ToolIcon::None
+                          ? std::string(kToolNames[toolIndex(bestIcon)])
+                          : std::string("任意工具");
+    return {std::move(label), bestIcon, canHarvest};
+}
+
+std::string localizedBlockName(Block const& block, ItemStack const& iconStack, bool hasIcon) {
+    std::string name;
+    if (hasIcon) {
+        name = cleanText(iconStack.getHoverName());
+    }
+    if (name.empty() || looksLikeTranslationKey(name)) {
+        name = translateGameKey(block.getDescriptionId());
+    }
+    if (name.empty() || looksLikeTranslationKey(name)) {
+        name = humanizeIdentifier(block.getTypeName());
+    }
+    return name;
+}
+
+std::string localizedActorName(Actor const& actor, std::string const& typeName) {
+    std::string name = cleanText(actor.getEntityLocNameString());
+    if (name.empty() || looksLikeTranslationKey(name)) {
+        name = translateGameKey(name);
+    }
+    if (name.empty() || looksLikeTranslationKey(name)) {
+        std::string shortName = typeName;
+        if (auto const colon = shortName.find(':'); colon != std::string::npos) {
+            shortName.erase(0, colon + 1);
+        }
+        name = translateGameKey("entity." + shortName + ".name");
+    }
+    if (name.empty() || looksLikeTranslationKey(name)) {
+        name = cleanText(actor.getNameTag());
+    }
+    if (name.empty() || looksLikeTranslationKey(name)) {
+        name = humanizeIdentifier(typeName);
+    }
+    return name;
+}
+
+} // namespace
+
+bool isGameplayHud(ClientInstance const& client, std::string const& renderingScreen) {
+    auto const isHudLike = [](std::string const& name) {
+        if (name.empty()) {
+            return true;
+        }
+        return toLowerAscii(name).find("hud") != std::string::npos;
+    };
+
+    if (!client.isInWorldAndNotShowingAnyMenuScreens()) {
+        return false;
+    }
+    // Check the callback's screen, the scene stack top, and the client's
+    // current input screen. Any mismatch means another UI is open or opening.
+    return isHudLike(renderingScreen) && isHudLike(client.getTopScreenName()) && isHudLike(client.getScreenName());
+}
+
+TargetInfo queryTarget(ClientInstance& client) {
+    TargetInfo info;
+
+    if (!client.isInWorldAndNotShowingAnyMenuScreens()) {
+        return info;
+    }
+    LocalPlayer* player  = client.getLocalPlayer();
+    BlockSource* region  = client.getRegion();
+    if (player == nullptr || region == nullptr) {
+        return info;
+    }
+
+    HitResult const& hit = client.getLatestHitResult();
+    if (hit.mType == HitResultType::Tile) {
+        Block const& block = region->getBlock(hit.mBlock);
+        if (block.isAir()) {
+            return info;
+        }
+
+        std::string id = block.getTypeName();
+        if (id.empty()) {
+            return info;
+        }
+
+        info.kind         = TargetKind::Block;
+        info.typeId       = id;
+        info.modNamespace = namespaceOf(id);
+        info.iconStack.reinit(block, 1);
+        // A fresh icon stack has never been picked up. Clear the pickup-pop
+        // animation state explicitly: renderGuiItemNew reads the pickup time
+        // to scale/squeeze the icon, and an inherited/default timestamp makes
+        // block icons render distorted instead of as a clean 16x16 cube.
+        clearPickupAnimation(info.iconStack);
+        info.hasItemIcon = !info.iconStack.isNull() && static_cast<bool>(info.iconStack.mItem);
+        info.name        = localizedBlockName(block, info.iconStack, info.hasItemIcon);
+        ToolRequirement const requirement = toolRequirementOf(block, &player->getCarriedItem());
+        info.tool      = requirement.label;
+        info.toolIcon  = requirement.icon;
+        info.canHarvest = requirement.canHarvest;
+        if (info.toolIcon != ToolIcon::None) {
+            info.toolStack.reinit(iconItemForTool(info.toolIcon), 1, 0);
+            clearPickupAnimation(info.toolStack);
+            if (info.toolStack.isNull()) {
+                info.toolIcon = ToolIcon::None;
+            }
+        }
+        return info;
+    }
+
+    if (hit.mType == HitResultType::Entity) {
+        Actor* actor = hit.getEntity();
+        if (actor == nullptr || !actor->isAlive()) {
+            return info;
+        }
+
+        std::string id = actor->getTypeName();
+        if (id.empty()) {
+            return info;
+        }
+
+        info.kind         = TargetKind::Entity;
+        info.typeId       = id;
+        info.modNamespace = namespaceOf(id);
+        info.name         = localizedActorName(*actor, id);
+        info.health       = actor->getHealth();
+        info.maxHealth    = actor->getMaxHealth();
+        return info;
+    }
+
+    // EntityOutOfRange and NoHit both hide the overlay.
+    return info;
+}
+
+} // namespace jades

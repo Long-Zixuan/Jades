@@ -1,0 +1,59 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "mc/world/item/ItemStack.h"
+
+class ClientInstance;
+
+namespace jades {
+
+enum class TargetKind {
+    None,
+    Block,
+    Entity,
+};
+
+enum class ToolIcon : uint8_t {
+    None,
+    Pickaxe,
+    Axe,
+    Shovel,
+    Hoe,
+    Shears,
+    Sword,
+    Mace,
+};
+
+/// A frame-local, owning snapshot of everything the HUD needs for one target.
+/// Nothing in this structure outlives the UI callback that produced it.
+struct TargetInfo {
+    TargetKind  kind         = TargetKind::None;
+    std::string name;
+    std::string typeId;
+    std::string modNamespace;
+    std::string tool;
+
+    ToolIcon  toolIcon  = ToolIcon::None;
+    ItemStack toolStack{};
+    bool      canHarvest = true;
+
+    bool      hasItemIcon = false;
+    ItemStack iconStack{};
+
+    int health    = 0;
+    int maxHealth = 0;
+
+    [[nodiscard]] bool valid() const noexcept { return kind != TargetKind::None; }
+};
+
+/// True only for the normal in-world HUD while no menu, container, pause,
+/// chat or other blocking screen is on top.
+[[nodiscard]] bool isGameplayHud(ClientInstance const& client, std::string const& renderingScreen);
+
+/// Reads the latest client ray hit. Returns an invalid TargetInfo for no hit,
+/// a non-gameplay screen, an air block, or a dead/despawned entity.
+[[nodiscard]] TargetInfo queryTarget(ClientInstance& client);
+
+} // namespace jades

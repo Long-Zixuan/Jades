@@ -1,0 +1,49 @@
+![LS](https://cdn.modrinth.com/data/5vV6tCDu/images/0ab34a46d9814be15d35213f5963814f865ed50d.png)
+![Platform](https://img.shields.io/badge/platform-Bedrock%20%7C%20Windows%20x64-blue)
+![Loader](https://img.shields.io/badge/loader-LeviLamina%2026.60-green)
+
+# jades
+
+**English** | [中文](README_zh.md)
+
+**jades** is a client-side target-information HUD mod for Minecraft Bedrock Edition. Point at a block or an entity to show a compact info card at the top of the screen.
+
+Inspired by [Jade](https://modrinth.com/mod/jade) — thank you to the Jade project for the inspiration.
+
+Supports Minecraft Bedrock 26.60.x client, LeviLamina 26.60.13, Windows x64.
+
+## Screenshots
+
+| Block tooltip | Entity tooltip |
+| --- | --- |
+| ![Block tooltip](screenshot/img1.png) | ![Entity tooltip](screenshot/img2.png) |
+
+## Features
+
+- **Block info**: shows the item icon, localized name, and namespace.
+- **Tool icon**: shows the fastest breaking tool using vanilla item sprites — wooden pickaxe, axe, shovel, hoe, sword, shears, or mace.
+- **Harvest cross**: a red `X` appears only when the held item cannot obtain drops from the block. Grass, dirt, and logs can be harvested by hand, so they never get an `X`; stone gets an `X` when empty-handed or using the wrong tool, but not with a suitable pickaxe.
+- **Entity info**: shows the localized name, namespace, and a unified **heart icon + `current/max health`**, such as `10/10`. Health is not displayed as a varying number of hearts.
+- **Compact HUD**: near-black translucent background, thin grey border, white pixel text, and an italic blue namespace.
+- **Automatic hiding**: hidden while containers, pause, chat input, loading screens, or menus are open, and when there is no target, no valid block, or the target is out of range.
+- **Quick toggle**: press **NumPad 1** in game to hide or show the jades HUD. Vanilla HUD and chat stay visible.
+
+## Toggle
+
+The in-game toggle messages are currently Chinese:
+
+| Input | Effect |
+| --- | --- |
+| Press NumPad `1` | Hide the jades HUD |
+| Press NumPad `1` again | Show the jades HUD |
+
+The HUD is visible by default. Only the key-down edge is handled, so holding the key does not flicker the HUD. The shortcut is ignored while a text box has focus.
+
+## Installation
+
+Extract `dist/jades-client-windows-x64.zip` into the game's `mods` directory. You should get `mods/jades/jades.dll` and `mods/jades/manifest.json`.
+
+## Credits
+
+- [**Jade**](https://modrinth.com/mod/jade) — thank you for inspiring this project; the target-information tooltip idea comes from Jade.
+- [**LeviLamina**](https://github.com/LiteLDev/LeviLamina) — Bedrock native mod loader.
