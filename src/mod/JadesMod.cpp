@@ -1,12 +1,17 @@
 #include "mod/JadesMod.h"
 
+#include "server/ContainerServer.h"
+
+#include "ll/api/mod/RegisterHelper.h"
+
+#if defined(JADES_CLIENT)
+#include "client/ContainerPreview.h"
 #include "game/TargetInfo.h"
 #include "ui/JadesHud.h"
 
 #include "ll/api/event/EventBus.h"
 #include "ll/api/event/input/KeyInputEvent.h"
 #include "ll/api/event/render/UIRenderEvent.h"
-#include "ll/api/mod/RegisterHelper.h"
 #include "ll/api/service/Bedrock.h"
 
 #include "mc/client/game/ClientInstance.h"
@@ -17,11 +22,13 @@
 #include <atomic>
 #include <exception>
 #include <string>
+#endif
 
 namespace jades {
 
 namespace {
 
+#if defined(JADES_CLIENT)
 ll::event::ListenerPtr g_renderListener;
 ll::event::ListenerPtr g_keyListener;
 bool                   g_hudVisible    = true;
@@ -119,6 +126,8 @@ void removeKeyListener() {
     g_keyListener.reset();
 }
 
+#endif
+
 } // namespace
 
 JadesMod& JadesMod::getInstance() {
@@ -127,11 +136,16 @@ JadesMod& JadesMod::getInstance() {
 }
 
 bool JadesMod::load() {
-    getSelf().getLogger().info("jades 0.0.1-alpha loading (client HUD, LeviLamina 26.60.13)");
+#if defined(JADES_CLIENT)
+    getSelf().getLogger().info("jades 0.0.2-alpha loading (client HUD + local host bridge, LeviLamina 26.60.13)");
+#else
+    getSelf().getLogger().info("jades 0.0.2-alpha loading (server container bridge, LeviLamina 26.60.13)");
+#endif
     return true;
 }
 
 bool JadesMod::enable() {
+#if defined(JADES_CLIENT)
     auto& bus = ll::event::EventBus::getInstance();
     if (!g_renderListener) {
         g_renderListener = bus.emplaceListener<ll::event::AfterUIRenderEvent>(&onAfterUIRender);
@@ -142,26 +156,41 @@ bool JadesMod::enable() {
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
-    getSelf().getLogger().info("jades enabled: HUD and NumPad1 toggle listeners registered.");
+    client::enableContainerPreview();
+#endif
+    server::enableContainerServer();
+#if defined(JADES_CLIENT)
+    getSelf().getLogger().info("jades enabled: HUD, NumPad1 toggle and local host bridge registered.");
+#else
+    getSelf().getLogger().info("jades enabled: server container request handler registered.");
+#endif
     return true;
 }
 
 bool JadesMod::disable() {
+#if defined(JADES_CLIENT)
     removeRenderListener();
     removeKeyListener();
+    client::disableContainerPreview();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
+#endif
+    server::disableContainerServer();
     getSelf().getLogger().info("jades disabled.");
     return true;
 }
 
 bool JadesMod::unload() {
+#if defined(JADES_CLIENT)
     removeRenderListener();
     removeKeyListener();
+    client::disableContainerPreview();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
+#endif
+    server::disableContainerServer();
     return true;
 }
 

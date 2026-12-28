@@ -25,7 +25,8 @@ Supports Minecraft Bedrock 26.60.x client, LeviLamina 26.60.13, Windows x64.
 ## Features
 
 - **Block info**: shows the item icon, localized name, and namespace. Beds, variant blocks, and third-party mod blocks are resolved through the game's item mapping.
-- **Chest preview**: in a local/integrated-server world, pointing at a chest or another container shows its name and contents, stack counts, and tool durability bars like the reference. A double chest shows up to 54 non-empty stacks; an empty container shows `空`.
+- **Chest preview**: pointing at a chest or another container shows its name and contents, stack counts, and tool durability bars like the reference. A double chest shows up to 54 non-empty stacks; an empty container shows `空`. The client only sends coordinate requests and receives snapshots; it never reads the server world directly. Single-player/LAN-hosted worlds are answered by the local server bridge inside the client package, while dedicated servers need the server package.
+- **Server validation**: requests must come from the connected player, match the player dimension, still aim at that container, and stay within 8 blocks; they are rate-limited per player. Only up to 54 non-empty stacks' item ID, variant, count, durability, and a custom container title are returned — no enchantments or full item NBT.
 - **Tool icon and tier**: shows the fastest breaking tool with its required minimum material tier — for example, obsidian shows a diamond pickaxe. Wood, stone, iron, diamond, and netherite tools are supported, along with shears and the mace.
 - **Harvest cross**: a red `X` appears only when the held item cannot obtain drops from the block. Grass, dirt, and logs can be harvested by hand, so they never get an `X`; stone gets an `X` when empty-handed, and obsidian gets an `X` with an iron pickaxe but not with a diamond pickaxe.
 - **Entity info**: shows the localized name, namespace, and a unified **heart icon + `current/max health`**, such as `10/10`. Health is not displayed as a varying number of hearts.
@@ -46,7 +47,15 @@ The HUD is visible by default. Only the key-down edge is handled, so holding the
 
 ## Installation
 
-Extract `dist/jades-client-windows-x64.zip` into the game's `mods` directory. You should get `mods/jades/jades.dll` and `mods/jades/manifest.json`.
+### Client
+
+Extract `dist/jades-client-windows-x64.zip` into the game's `mods` directory. You should get `mods/jades/jades.dll` and `mods/jades/manifest.json`. The client package also contains the local integrated-server bridge, so single-player and LAN-hosted worlds need no separate server install.
+
+### Dedicated server
+
+Extract `dist/jades-server-windows-x64.zip` into the server's `mods` directory. You should get `mods/jades/jades.dll` and `mods/jades/manifest.json`. This package contains only container request validation and snapshot responses; it has no HUD or rendering code.
+
+In multiplayer, players who want to see chest contents need the client package, and dedicated servers need the server package. On a server without the package, chest preview falls back to the normal block card. Use the same mod version on both sides.
 
 ## Credits
 

@@ -1,21 +1,19 @@
 #include "game/TargetInfo.h"
+#include "game/ItemStackUtil.h"
+#include "client/ContainerPreview.h"
 
 #include "ll/api/mod/NativeMod.h"
-#include "ll/api/service/Bedrock.h"
 
 #include "mc/client/game/ClientInstance.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/BlockSource.h"
-#include "mc/world/level/Level.h"
-#include "mc/world/level/dimension/Dimension.h"
 #include "mc/deps/core/string/HashedString.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/BlockType.h"
 #include "mc/world/level/material/Material.h"
 #include "mc/deps/shared_types/v1_26_20/block/MaterialType.h"
-#include "mc/world/Container.h"
 #include "mc/world/item/Item.h"
 #include "mc/world/item/ItemInstance.h"
 #include "mc/world/phys/HitResult.h"
@@ -193,12 +191,6 @@ ToolIcon fallbackToolByMaterial(Block const& block) {
     default:
         return ToolIcon::None;
     }
-}
-
-void clearPickupAnimation(ItemStackBase& stack) {
-    stack.mShowPickUp  = false;
-    stack.mWasPickedUp = false;
-    stack.mPickupTime  = {};
 }
 
 constexpr std::array<std::array<std::string_view, 5>, 5> kTieredToolItems{{
@@ -499,86 +491,9 @@ ItemStack makeBlockIconStack(Block const& block, BlockSource& region, BlockPos c
     return stack;
 }
 
-void populateContainerInfo(TargetInfo& info, BlockSource& clientRegion, DimensionType dimensionId, BlockPos const& pos) {
-    try {
-        auto const readFrom = [&](Container* container) -> bool {
-            if (container == nullptr) {
-                return false;
-            }
-            int const size = container->getContainerSize();
-            if (size <= 0) {
-                return false;
-            }
-
-            constexpr size_t kMaxEntries = 54; // one double chest, six rows of nine
-            for (int slot = 0; slot < size; ++slot) {
-                ItemStack const& source = container->getItem(slot);
-                if (source.isNull() || !source.mItem) {
-                    continue;
-                }
-                if (info.containerEntries.size() >= kMaxEntries) {
-                    info.containerTruncated = true;
-                    break;
-                }
-
-                ContainerEntry entry{};
-                entry.stack = source; // owning copy; stays valid only for this frame
-                clearPickupAnimation(entry.stack);
-                entry.damage = std::max(0, static_cast<int>(entry.stack.getDamageValue()));
-                if (entry.stack.mItem) {
-                    entry.maxDamage = std::max(0, static_cast<int>(entry.stack.mItem->getMaxDamage()));
-                }
-                info.containerEntries.push_back(std::move(entry));
-            }
-
-            info.hasContainer = true;
-            if (container->hasCustomName()) {
-                std::string customName = cleanText(container->mName.mUnredactedString);
-                if (!customName.empty()) {
-                    info.name = std::move(customName);
-                }
-            }
-            return true;
-        };
-
-        // The client-side copy of an unopened chest has no inventory payload.
-        // In a local/integrated world both sides live in this process, so read
-        // the authoritative server-side container directly. This also keeps
-        // the preview live without opening the chest.
-        if (auto serverLevel = ll::service::getLevel()) {
-            if (auto serverDimension = serverLevel->getDimension(dimensionId).lock()) {
-                auto& serverRegion = serverDimension->getBlockSourceFromMainChunkSource();
-                if (readFrom(serverRegion.tryGetContainer(pos).as_ptr())) {
-                    return;
-                }
-            }
-        }
-
-        readFrom(clientRegion.tryGetContainer(pos).as_ptr());
-    } catch (std::exception const& error) {
-        info.hasContainer = false;
-        info.containerEntries.clear();
-        info.containerTruncated = false;
-        static bool logged = false;
-        if (!logged) {
-            logged = true;
-            if (auto mod = ll::mod::NativeMod::current()) {
-                mod->getLogger().warn("[jades] container preview unavailable: {}", error.what());
-            }
-        }
-    } catch (...) {
-        info.hasContainer = false;
-        info.containerEntries.clear();
-        info.containerTruncated = false;
-        static bool logged = false;
-        if (!logged) {
-            logged = true;
-            if (auto mod = ll::mod::NativeMod::current()) {
-                mod->getLogger().warn("[jades] container preview unavailable (unknown exception)");
-            }
-        }
-    }
-}
+// Container inventory snapshots are produced exclusively by the server bridge
+// and received through net/ContainerProtocol.h. The client never reads a
+// server Level, server Dimension, or server Container here.
 
 std::string localizedBlockName(Block const& block, ItemStack const& iconStack, bool hasIcon) {
     std::string name;
@@ -685,7 +600,7 @@ TargetInfo queryTarget(ClientInstance& client) {
                 info.toolIcon = ToolIcon::None;
             }
         }
-        populateContainerInfo(info, *region, player->getDimensionId(), hit.mBlock);
+        client::fillContainerPreview(info, *region, static_cast<int>(player->getDimensionId()), hit.mBlock);
         return info;
     }
 

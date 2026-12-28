@@ -19,3 +19,18 @@ platform = "win-x64"
 type = "zip"
 urls = ["https://{{id}}/releases/download/v{{version}}/jades-client-windows-x64.zip"]
 place = [{ src = "jades/", dest = "mods/jades/" }]
+
+# The client package includes the local integrated-server host bridge so single-player
+# and LAN-hosted worlds get chest previews without a separate install. This dedicated
+# server target contains only the container request validator/responder (no HUD code).
+[[variants.""]]
+side = "server"
+platform = "win-x64"
+
+[variants."".deps]
+"github.com/LiteLDev/LeviLamina" = "26.60.*"
+
+[[variants."".assets]]
+type = "zip"
+urls = ["https://{{id}}/releases/download/v{{version}}/jades-server-windows-x64.zip"]
+place = [{ src = "jades/", dest = "mods/jades/" }]

@@ -2,12 +2,14 @@ add_rules("mode.debug", "mode.release")
 
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 
--- jades is a client HUD mod. 26.60.13 is the loader build installed in
--- the development instance and also has a cached client SDK on this machine.
+-- jades builds two platform targets from one tree:
+--   client: HUD, request sender/cache, plus the local integrated-server bridge
+--   server: container request validation/response only (no HUD or client code)
+-- 26.60.13 SDKs for both target types are cached on this machine.
 option("target_type")
     set_default("client")
     set_showmenu(true)
-    set_values("client")
+    set_values("client", "server")
 option_end()
 
 add_requires("levilamina 26.60.13", {configs = {target_type = get_config("target_type")}})
@@ -18,9 +20,9 @@ if not has_config("vs_runtime") then
 end
 
 target("jades")
-    set_version("0.0.1-alpha")
+    set_version("0.0.2-alpha")
     add_rules("@levibuildscript/linkrule")
-    add_rules("@levibuildscript/modpacker", {modVersion = "0.0.1-alpha"})
+    add_rules("@levibuildscript/modpacker", {modVersion = "0.0.2-alpha"})
 
     add_packages("levilamina")
     set_kind("shared")
@@ -32,6 +34,13 @@ target("jades")
     add_headerfiles("src/**.h")
     add_files("src/**.cpp")
     add_includedirs("src")
+    if is_config("target_type", "server") then
+        add_defines("JADES_SERVER=1")
+        -- The dedicated server target contains no HUD, renderer, or client code.
+        remove_files("src/game/**.cpp", "src/render/**.cpp", "src/ui/**.cpp", "src/client/**.cpp")
+    else
+        add_defines("JADES_CLIENT=1")
+    end
 
     if is_plat("windows") then
         -- LeviLamina is built with /EHa; keep the same exception model.
