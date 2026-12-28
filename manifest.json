@@ -3,5 +3,6 @@
     "entry": "${modFile}",
     "version": "0.0.2-alpha",
     "type": "native",
-    "platform": "${modPlatform}"
+    "platform": "${modPlatform}",
+    "author":"LoongLy"
 }

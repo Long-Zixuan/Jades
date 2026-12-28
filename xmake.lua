@@ -44,6 +44,7 @@ target("jades")
     end
 
     if is_plat("windows") then
+        add_files("version.rc")
         -- LeviLamina is built with /EHa; keep the same exception model.
         set_exceptions("none")
         add_cxflags("/EHa", "/utf-8", "/W4", "/w44265", "/w44289", "/w44296", "/w45263", "/w44738", "/w45204")
