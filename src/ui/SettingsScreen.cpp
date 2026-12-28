@@ -1,5 +1,6 @@
 #include "ui/SettingsScreen.h"
 
+#include "api/JadesProvider.h"
 #include "config/Settings.h"
 #include "render/HudGraphics.h"
 #include "ui/JadesHud.h"
@@ -153,11 +154,18 @@ std::vector<UiRow> buildPluginRows() {
     rows.push_back(toggleRow("showItemFrame", "物品展示框", cfg.showItemFrame));
     rows.push_back(toggleRow("showVillager", "村民职业", cfg.showVillager));
     rows.push_back(toggleRow("showHorse", "马匹属性", cfg.showHorse));
+    for (auto const& provider : api::listProviders()) {
+        rows.push_back(toggleRow("provider:" + std::to_string(provider.id), "第三方: " + provider.displayName, provider.enabled));
+    }
     return rows;
 }
 
 void applyRow(std::string_view key) {
     auto& cfg = config::settings();
+    if (key.starts_with("provider:")) {
+        try { api::toggleProvider(std::stoull(std::string(key.substr(9)))); } catch (...) {}
+        return;
+    }
     if (key == "showBlocks") cfg.showBlocks = !cfg.showBlocks;
     else if (key == "showEntities") cfg.showEntities = !cfg.showEntities;
     else if (key == "showNamespace") cfg.showNamespace = !cfg.showNamespace;

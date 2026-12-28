@@ -48,6 +48,9 @@ struct TargetInfo {
     std::string name;
     std::string typeId;
     std::string modNamespace;
+    int         posX = 0;
+    int         posY = 0;
+    int         posZ = 0;
     std::string tool;
 
     ToolIcon  toolIcon  = ToolIcon::None;

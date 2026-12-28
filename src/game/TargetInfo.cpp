@@ -1,6 +1,7 @@
 #include "game/TargetInfo.h"
 #include "game/ItemStackUtil.h"
 #include "client/ContainerPreview.h"
+#include "api/JadesProvider.h"
 #include "config/Settings.h"
 
 #include "ll/api/mod/NativeMod.h"
@@ -972,6 +973,9 @@ TargetInfo queryTarget(ClientInstance& client) {
 
         info.kind         = TargetKind::Block;
         info.typeId       = id;
+        info.posX         = hit.mBlock.x;
+        info.posY         = hit.mBlock.y;
+        info.posZ         = hit.mBlock.z;
         info.iconStack    = makeBlockIconStack(block, *region, hit.mBlock);
         // A fresh icon stack has never been picked up. Clear the pickup-pop
         // animation state explicitly: renderGuiItemNew reads the pickup time
@@ -994,6 +998,7 @@ TargetInfo queryTarget(ClientInstance& client) {
         }
         client::fillContainerPreview(info, *region, static_cast<int>(player->getDimensionId()), hit.mBlock);
         appendBlockExtras(info, *region, hit.mBlock, block);
+        api::applyProviders(info);
         return info;
     }
 
@@ -1010,11 +1015,15 @@ TargetInfo queryTarget(ClientInstance& client) {
 
         info.kind         = TargetKind::Entity;
         info.typeId       = id;
+        info.posX         = static_cast<int>(std::floor(actor->getPosition().x));
+        info.posY         = static_cast<int>(std::floor(actor->getPosition().y));
+        info.posZ         = static_cast<int>(std::floor(actor->getPosition().z));
         info.modNamespace = namespaceOf(id);
         info.name         = localizedActorName(*actor, id);
         info.health       = actor->getHealth();
         info.maxHealth    = actor->getMaxHealth();
         appendEntityExtras(info, *actor);
+        api::applyProviders(info);
         return info;
     }
 
