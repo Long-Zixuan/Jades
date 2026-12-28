@@ -5,6 +5,7 @@
 #include "ui/PixelIcons.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -19,6 +20,7 @@ constexpr uint32_t kBorderMiddle    = 0xFF272728u;
 constexpr uint32_t kBorderBottom    = 0xFF202021u;
 constexpr uint32_t kTextWhite       = 0xFFFFFFFFu;
 constexpr uint32_t kTextNamespace   = 0xFF5454FCu;
+constexpr uint32_t kTextMuted       = 0xFF8FA1B9u;
 
 // Logical GUI sizes measured from the supplied reference images, which were
 // captured at GUI scale 4:
@@ -41,6 +43,15 @@ constexpr int   kEntityNameY       = 3;
 constexpr int   kEntityHeartX      = 4;
 constexpr int   kEntityHealthY     = 14;
 constexpr int   kEntityNamespaceY  = 25;
+
+constexpr int kContainerChestIconX = 8;
+constexpr int kContainerChestIconY = 7;
+constexpr int kContainerTextX      = 25;
+constexpr int kContainerTitleY     = 3;
+constexpr int kContainerGridX      = 27;
+constexpr int kContainerGridY      = 14;
+constexpr int kContainerSlotStep   = 18;
+constexpr int kContainerMaxColumns = 9;
 
 constexpr float kNamespaceScaleF   = 0.75f;
 constexpr float kToolCell          = 0.75f;
@@ -141,6 +152,33 @@ int entityCardWidth(render::HudGraphics& g, TargetInfo const& target) {
     return std::min(desired, maxW);
 }
 
+struct ContainerLayout {
+    int width      = 0;
+    int height     = 0;
+    int rows       = 1;
+    int columns    = 1;
+    int namespaceY = 0;
+};
+
+ContainerLayout containerLayout(render::HudGraphics& g, TargetInfo const& target) {
+    int const count = static_cast<int>(target.containerEntries.size());
+    int const cols  = std::clamp(count, 1, kContainerMaxColumns);
+    int const rows  = std::max(1, (count + kContainerMaxColumns - 1) / kContainerMaxColumns);
+    bool const hasToolIcon = target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
+
+    int const nameW    = g.stringWidth(target.name, 1.0f);
+    int const nsW      = g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF);
+    int const gridW    = kContainerGridX + cols * kContainerSlotStep + 4;
+    int const headerW  = kContainerTextX + nameW + (hasToolIcon ? 20 : 4);
+    int const footerW  = kContainerTextX + nsW + 4;
+    int const maxW     = std::max(kBlockMinWidth, g.screenWidth() - 16);
+    int const width    = std::min(maxW, std::max({kBlockMinWidth, gridW, headerW, footerW}));
+    int const nsY      = kContainerGridY + rows * kContainerSlotStep + 2;
+    int const height   = nsY + 12;
+
+    return {width, height, rows, cols, nsY};
+}
+
 void drawBlockCard(render::HudGraphics& g, int x, int y, int w, TargetInfo const& target) {
     bool const hasToolIcon = target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
     std::string const nsText = displayNamespace(target.modNamespace);
@@ -208,6 +246,94 @@ void drawEntityCard(render::HudGraphics& g, int x, int y, int w, TargetInfo cons
     g.drawString(formattedNs, x + kEntityTextX, y + kEntityNamespaceY, kTextNamespace, true, kNamespaceScaleF);
 }
 
+void drawContainerCard(
+    render::HudGraphics& g,
+    int                  x,
+    int                  y,
+    ContainerLayout const& layout,
+    TargetInfo const&    target
+) {
+    bool const hasToolIcon = target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
+    std::string const nsText = displayNamespace(target.modNamespace);
+
+    drawReferencePanel(g, x, y, layout.width, layout.height);
+
+    float const toolX = static_cast<float>(x + layout.width) - kToolRightMargin - 16.0f * kToolCell;
+    float const toolY = static_cast<float>(y) + kToolY;
+    if (hasToolIcon) {
+        g.renderItem(target.toolStack, toolX, toolY, kToolCell);
+    }
+    if (target.hasItemIcon) {
+        g.renderItem(
+            target.iconStack,
+            static_cast<float>(x + kContainerChestIconX),
+            static_cast<float>(y + kContainerChestIconY),
+            0.75f
+        );
+    }
+
+    int const count = static_cast<int>(target.containerEntries.size());
+    for (int i = 0; i < count; ++i) {
+        int const slotX = x + kContainerGridX + (i % kContainerMaxColumns) * kContainerSlotStep;
+        int const slotY = y + kContainerGridY + (i / kContainerMaxColumns) * kContainerSlotStep;
+        g.renderItem(target.containerEntries[static_cast<size_t>(i)].stack, static_cast<float>(slotX), static_cast<float>(slotY), 1.0f);
+    }
+
+    // The reference draws a 13x2 durability strip at the bottom of a tool
+    // slot: green while healthy, yellow/red as the item gets damaged.
+    for (int i = 0; i < count; ++i) {
+        auto const& entry = target.containerEntries[static_cast<size_t>(i)];
+        if (entry.maxDamage <= 0) {
+            continue;
+        }
+        int const slotX = x + kContainerGridX + (i % kContainerMaxColumns) * kContainerSlotStep;
+        int const slotY = y + kContainerGridY + (i / kContainerMaxColumns) * kContainerSlotStep;
+        int const barX  = slotX + 2;
+        int const barY  = slotY + 14;
+        float     ratio = 1.0f - static_cast<float>(entry.damage) / static_cast<float>(entry.maxDamage);
+        ratio           = std::clamp(ratio, 0.0f, 1.0f);
+        uint32_t const color = ratio > 0.5f ? 0xFF0CFF00u : (ratio > 0.25f ? 0xFFFFFF00u : 0xFFFF3C00u);
+        g.fill(static_cast<float>(barX), static_cast<float>(barY), static_cast<float>(barX + 13), static_cast<float>(barY + 2), 0xFF000000u);
+        int const fillWidth = static_cast<int>(std::lround(13.0f * ratio));
+        if (fillWidth > 0) {
+            g.fill(
+                static_cast<float>(barX),
+                static_cast<float>(barY),
+                static_cast<float>(barX + fillWidth),
+                static_cast<float>(barY + 1),
+                color
+            );
+        }
+    }
+
+    if (hasToolIcon && !target.canHarvest) {
+        ui::drawUnavailableCross(g, toolX + kCrossDX, toolY + kCrossDY, 1.0f);
+    }
+
+    int const titleMaxW = layout.width - kContainerTextX - (hasToolIcon ? 20 : 4);
+    std::string const shownTitle = fitText(g, target.name, titleMaxW, 1.0f);
+    std::string const shownNs    = fitText(g, nsText, layout.width - kContainerTextX - 4, kNamespaceScaleF);
+    std::string const formattedNs = std::string("\xC2\xA7o") + shownNs;
+    g.drawString(shownTitle, x + kContainerTextX, y + kContainerTitleY, kTextWhite, true, 1.0f);
+    g.drawString(formattedNs, x + kContainerTextX, y + layout.namespaceY, kTextNamespace, true, kNamespaceScaleF);
+
+    if (count == 0) {
+        g.drawString("空", x + kContainerGridX, y + kContainerGridY + 3, kTextMuted, true, 0.75f);
+    }
+
+    for (int i = 0; i < count; ++i) {
+        int const stackCount = static_cast<int>(target.containerEntries[static_cast<size_t>(i)].stack.mCount);
+        if (stackCount <= 1) {
+            continue;
+        }
+        int const slotX = x + kContainerGridX + (i % kContainerMaxColumns) * kContainerSlotStep;
+        int const slotY = y + kContainerGridY + (i / kContainerMaxColumns) * kContainerSlotStep;
+        std::string const countText = std::to_string(stackCount);
+        int const         countW    = g.stringWidth(countText, 0.5f);
+        g.drawString(countText, slotX + 15 - countW, slotY + 12, kTextWhite, true, 0.5f);
+    }
+}
+
 } // namespace
 
 void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, TargetInfo const& target) {
@@ -223,13 +349,21 @@ void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, T
     }
 
     bool const isBlock = target.kind == TargetKind::Block;
-    int const  h       = isBlock ? kBlockHeight : kEntityHeight;
+    bool const useContainer = isBlock && target.hasContainer && screenW >= 220;
+    ContainerLayout container;
+    if (useContainer) {
+        container = containerLayout(g, target);
+    }
+    int const h = isBlock ? (useContainer ? container.height : kBlockHeight) : kEntityHeight;
     int        y       = 10;
     if (y + h > screenH - 6) {
         y = std::max(4, screenH - h - 6);
     }
 
-    if (isBlock) {
+    if (useContainer) {
+        int const x = (screenW - container.width) / 2;
+        drawContainerCard(g, x, y, container, target);
+    } else if (isBlock) {
         int const w = blockCardWidth(g, target);
         int const x = (screenW - w) / 2;
         drawBlockCard(g, x, y, w, target);

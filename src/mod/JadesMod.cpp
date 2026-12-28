@@ -15,6 +15,8 @@
 #include "mc/deps/input/Keyboard.h"
 
 #include <atomic>
+#include <exception>
+#include <string>
 
 namespace jades {
 
@@ -27,41 +29,59 @@ bool                   g_toggleKeyHeld = false;
 std::atomic<bool>      g_toggleRequested{false};
 
 void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
-    auto client = ll::service::getClientInstance();
+    try {
+        auto client = ll::service::getClientInstance();
 
-    // Key events arrive from the input path. Consume the request on the UI/render
-    // callback before drawing so HUD state and the chat notification are always
-    // touched on the game's UI thread.
-    if (g_toggleRequested.exchange(false, std::memory_order_acq_rel)) {
-        LocalPlayer* player = client ? client->getLocalPlayer() : nullptr;
-        if (player != nullptr) {
-            g_hudVisible = !g_hudVisible;
-            if (g_hudVisible) {
-                player->sendMessage("§b[jades] §f已显示信息提示。");
-            } else {
-                player->sendMessage("§b[jades] §f已隐藏信息提示，再次按小键盘 1 可显示。");
+        // Key events arrive from the input path. Consume the request on the UI/render
+        // callback before drawing so HUD state and the chat notification are always
+        // touched on the game's UI thread.
+        if (g_toggleRequested.exchange(false, std::memory_order_acq_rel)) {
+            LocalPlayer* player = client ? client->getLocalPlayer() : nullptr;
+            if (player != nullptr) {
+                g_hudVisible = !g_hudVisible;
+                if (g_hudVisible) {
+                    player->sendMessage("§b[jades] §f已显示信息提示。");
+                } else {
+                    player->sendMessage("§b[jades] §f已隐藏信息提示，再次按小键盘 1 可显示。");
+                }
+            }
+        }
+
+        if (!client || !g_hudVisible) {
+            return;
+        }
+
+        // Never draw over the inventory, a container, pause/death screens, chat,
+        // loading screens or the main menu. The same check is repeated against the
+        // live client state inside queryTarget().
+        std::string const renderingScreen = event.screenView().getScreenName();
+        if (!isGameplayHud(*client, renderingScreen)) {
+            return;
+        }
+
+        TargetInfo const target = queryTarget(*client);
+        if (!target.valid()) {
+            return;
+        }
+
+        renderJadesHud(event.uiRenderContext(), *client, target);
+    } catch (std::exception const& error) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            if (auto mod = ll::mod::NativeMod::current()) {
+                mod->getLogger().error("[hud] render callback failed: {}", error.what());
+            }
+        }
+    } catch (...) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            if (auto mod = ll::mod::NativeMod::current()) {
+                mod->getLogger().error("[hud] render callback failed (unknown exception)");
             }
         }
     }
-
-    if (!client || !g_hudVisible) {
-        return;
-    }
-
-    // Never draw over the inventory, a container, pause/death screens, chat,
-    // loading screens or the main menu. The same check is repeated against the
-    // live client state inside queryTarget().
-    std::string const renderingScreen = event.screenView().getScreenName();
-    if (!isGameplayHud(*client, renderingScreen)) {
-        return;
-    }
-
-    TargetInfo const target = queryTarget(*client);
-    if (!target.valid()) {
-        return;
-    }
-
-    renderJadesHud(event.uiRenderContext(), *client, target);
 }
 
 void onKeyInput(ll::event::input::KeyInputEvent& event) {

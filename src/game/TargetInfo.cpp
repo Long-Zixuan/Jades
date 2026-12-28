@@ -1,5 +1,6 @@
 #include "game/TargetInfo.h"
 
+#include "ll/api/mod/NativeMod.h"
 #include "ll/api/service/Bedrock.h"
 
 #include "mc/client/game/ClientInstance.h"
@@ -7,10 +8,18 @@
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/BlockSource.h"
+#include "mc/world/level/Level.h"
+#include "mc/world/level/dimension/Dimension.h"
+#include "mc/deps/core/string/HashedString.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/BlockType.h"
 #include "mc/world/level/material/Material.h"
 #include "mc/deps/shared_types/v1_26_20/block/MaterialType.h"
+#include "mc/world/Container.h"
+#include "mc/world/item/DiggerItem.h"
+#include "mc/world/item/Item.h"
+#include "mc/world/item/ItemInstance.h"
+#include "mc/world/item/ItemTier.h"
 #include "mc/world/phys/HitResult.h"
 #include "mc/locale/I18n.h"
 #include "mc/locale/Localization.h"
@@ -19,6 +28,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <exception>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -193,28 +203,111 @@ void clearPickupAnimation(ItemStackBase& stack) {
     stack.mPickupTime  = {};
 }
 
-std::string_view iconItemForTool(ToolIcon icon) {
-    // The icon in the reference is the vanilla wooden pickaxe. Use the actual
-    // wooden tool items for all tool categories so the game renderer supplies
-    // authentic 16x16 sprites (and resource-pack overrides work automatically).
+constexpr std::array<std::array<std::string_view, 5>, 5> kTieredToolItems{{
+    {
+        "minecraft:wooden_pickaxe",
+        "minecraft:stone_pickaxe",
+        "minecraft:iron_pickaxe",
+        "minecraft:diamond_pickaxe",
+        "minecraft:netherite_pickaxe",
+    },
+    {
+        "minecraft:wooden_axe",
+        "minecraft:stone_axe",
+        "minecraft:iron_axe",
+        "minecraft:diamond_axe",
+        "minecraft:netherite_axe",
+    },
+    {
+        "minecraft:wooden_shovel",
+        "minecraft:stone_shovel",
+        "minecraft:iron_shovel",
+        "minecraft:diamond_shovel",
+        "minecraft:netherite_shovel",
+    },
+    {
+        "minecraft:wooden_hoe",
+        "minecraft:stone_hoe",
+        "minecraft:iron_hoe",
+        "minecraft:diamond_hoe",
+        "minecraft:netherite_hoe",
+    },
+    {
+        "minecraft:wooden_sword",
+        "minecraft:stone_sword",
+        "minecraft:iron_sword",
+        "minecraft:diamond_sword",
+        "minecraft:netherite_sword",
+    },
+}};
+
+std::string_view iconItemForTool(ToolIcon icon, int tier) {
+    int const clampedTier = std::clamp(tier, 0, 4);
     switch (icon) {
     case ToolIcon::Pickaxe:
-        return "minecraft:wooden_pickaxe";
+        return kTieredToolItems[0][static_cast<size_t>(clampedTier)];
     case ToolIcon::Axe:
-        return "minecraft:wooden_axe";
+        return kTieredToolItems[1][static_cast<size_t>(clampedTier)];
     case ToolIcon::Shovel:
-        return "minecraft:wooden_shovel";
+        return kTieredToolItems[2][static_cast<size_t>(clampedTier)];
     case ToolIcon::Hoe:
-        return "minecraft:wooden_hoe";
+        return kTieredToolItems[3][static_cast<size_t>(clampedTier)];
     case ToolIcon::Shears:
         return "minecraft:shears";
     case ToolIcon::Sword:
-        return "minecraft:wooden_sword";
+        return kTieredToolItems[4][static_cast<size_t>(clampedTier)];
     case ToolIcon::Mace:
         return "minecraft:mace";
     default:
         return {};
     }
+}
+
+int heldToolTier(ItemStack const& stack) {
+    if (stack.isNull() || !stack.mItem) {
+        return -1;
+    }
+
+    auto* const item = stack.mItem.get();
+    // Prefer the stable vanilla item ids so the tier numbers are independent
+    // of any SDK enum/level convention.
+    std::string const id = toLowerAscii(stack.getTypeName());
+    if (id.find("netherite_") != std::string::npos) return 4;
+    if (id.find("diamond_") != std::string::npos) return 3;
+    if (id.find("iron_") != std::string::npos) return 2;
+    if (id.find("stone_") != std::string::npos) return 1;
+    if (id.find("wooden_") != std::string::npos || id.find("golden_") != std::string::npos) {
+        return 0;
+    }
+
+    // Swords and custom diggers that are not exposed as DiggerItem use the
+    // standard Bedrock material prefixes. Shears/mace are handled without a
+    // tier requirement by the caller.
+    if (auto const* digger = dynamic_cast<DiggerItem const*>(item); digger != nullptr) {
+        return std::clamp(digger->mTier.mLevel, 0, 4);
+    }
+    return 0;
+}
+
+int requiredToolTier(Block const& block) {
+    // Bedrock's vanilla block tags encode "X tier or better" requirements.
+    // `diamond_tier_destructible` therefore maps to obsidian's diamond pickaxe
+    // floor, not to whatever tier the player happens to be holding.
+    try {
+        if (block.hasTag(HashedString("minecraft:netherite_tier_destructible"))) return 4;
+        if (block.hasTag(HashedString("minecraft:diamond_tier_destructible"))) return 3;
+        if (block.hasTag(HashedString("minecraft:iron_tier_destructible"))) return 2;
+        if (block.hasTag(HashedString("minecraft:stone_tier_destructible"))) return 1;
+    } catch (...) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            if (auto mod = ll::mod::NativeMod::current()) {
+                mod->getLogger().warn("[jades] block tier tag lookup failed; using fallback");
+            }
+        }
+    }
+    return 0;
 }
 
 struct ToolProbe {
@@ -253,6 +346,7 @@ struct ToolRequirement {
     std::string label      = "任意工具";
     ToolIcon    icon       = ToolIcon::None;
     bool        canHarvest = true;
+    int         tier       = 0;
 };
 
 ToolRequirement toolRequirementOf(Block const& block, ItemStack const* heldItem) {
@@ -260,6 +354,7 @@ ToolRequirement toolRequirementOf(Block const& block, ItemStack const* heldItem)
     auto const  heldKind  = heldItem != nullptr && !heldItem->isNull()
                               ? classifyToolText(heldItem->getTypeName())
                               : std::nullopt;
+    int const heldTier = heldItem != nullptr && !heldItem->isNull() ? heldToolTier(*heldItem) : -1;
 
     // Ask the game's actual block logic instead of decoding ItemDescriptor
     // tags from the mining component. This works for vanilla C++ blocks whose
@@ -292,6 +387,21 @@ ToolRequirement toolRequirementOf(Block const& block, ItemStack const* heldItem)
         }
     }
 
+    int tierFloor = requiredToolTier(block);
+    bool const tieredIcon = bestIcon == ToolIcon::Pickaxe || bestIcon == ToolIcon::Axe
+                         || bestIcon == ToolIcon::Shovel || bestIcon == ToolIcon::Hoe
+                         || bestIcon == ToolIcon::Sword;
+    if (tierFloor == 0 && blockType.mRequiresCorrectToolForDrops && tieredIcon) {
+        // Custom blocks may express their harvest level only through mining
+        // speeds instead of the vanilla tier tags.
+        for (int tier = 0; tier <= 4; ++tier) {
+            if (probeDestroySpeed(block, iconItemForTool(bestIcon, tier)) > 0.0f) {
+                tierFloor = tier;
+                break;
+            }
+        }
+    }
+
     bool canHarvest = true;
     if (blockType.mRequiresCorrectToolForDrops) {
         // Red X means "cannot obtain drops with the held item", not "slower
@@ -307,19 +417,151 @@ ToolRequirement toolRequirementOf(Block const& block, ItemStack const* heldItem)
         bool const typeMatches = bestIcon != ToolIcon::None
                                    ? (heldKind && *heldKind == bestIcon)
                                    : (heldSpeed > 0.0f);
-        canHarvest = heldItem != nullptr && !heldItem->isNull() && heldSpeed > 0.0f && typeMatches;
+        bool const ignoresTier = bestIcon == ToolIcon::None || bestIcon == ToolIcon::Shears
+                              || bestIcon == ToolIcon::Mace;
+        bool const tierMatches = ignoresTier || heldTier >= tierFloor;
+        canHarvest = heldItem != nullptr && !heldItem->isNull() && heldSpeed > 0.0f && typeMatches
+                  && tierMatches;
     }
 
     std::string label = bestIcon != ToolIcon::None
                           ? std::string(kToolNames[toolIndex(bestIcon)])
                           : std::string("任意工具");
-    return {std::move(label), bestIcon, canHarvest};
+    return {std::move(label), bestIcon, canHarvest, tierFloor};
+}
+
+ItemStack makeBlockIconStack(Block const& block, BlockSource& region, BlockPos const& pos) {
+    ItemStack stack{};
+
+    // Bed and data-driven/custom blocks do not always map back to an item via
+    // ItemStack::reinit(block). The game's own pick-block conversion resolves
+    // the real item id and aux value for those blocks.
+    try {
+        ItemInstance instance = block.asItemInstance(region, pos, false);
+        if (!instance.isNull()) {
+            std::string itemType = instance.getTypeName();
+            if (!itemType.empty()) {
+                stack.reinit(itemType, 1, instance.getAuxValue());
+            }
+        }
+    } catch (std::exception const& error) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            if (auto mod = ll::mod::NativeMod::current()) {
+                mod->getLogger().warn("[jades] block item mapping failed for {}: {}", block.getTypeName(), error.what());
+            }
+        }
+    } catch (...) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            if (auto mod = ll::mod::NativeMod::current()) {
+                mod->getLogger().warn("[jades] block item mapping failed for {} (unknown exception)", block.getTypeName());
+            }
+        }
+    }
+    if (stack.isNull()) {
+        stack.reinit(block.getTypeName(), 1, 0);
+    }
+    if (stack.isNull()) {
+        stack.reinit(block, 1);
+    }
+    clearPickupAnimation(stack);
+    return stack;
+}
+
+void populateContainerInfo(TargetInfo& info, BlockSource& clientRegion, DimensionType dimensionId, BlockPos const& pos) {
+    try {
+        auto const readFrom = [&](Container* container) -> bool {
+            if (container == nullptr) {
+                return false;
+            }
+            int const size = container->getContainerSize();
+            if (size <= 0) {
+                return false;
+            }
+
+            constexpr size_t kMaxEntries = 54; // one double chest, six rows of nine
+            for (int slot = 0; slot < size; ++slot) {
+                ItemStack const& source = container->getItem(slot);
+                if (source.isNull() || !source.mItem) {
+                    continue;
+                }
+                if (info.containerEntries.size() >= kMaxEntries) {
+                    info.containerTruncated = true;
+                    break;
+                }
+
+                ContainerEntry entry{};
+                entry.stack = source; // owning copy; stays valid only for this frame
+                clearPickupAnimation(entry.stack);
+                entry.damage = std::max(0, static_cast<int>(entry.stack.getDamageValue()));
+                if (entry.stack.mItem) {
+                    entry.maxDamage = std::max(0, static_cast<int>(entry.stack.mItem->getMaxDamage()));
+                }
+                info.containerEntries.push_back(std::move(entry));
+            }
+
+            info.hasContainer = true;
+            if (container->hasCustomName()) {
+                std::string customName = cleanText(container->mName.mUnredactedString);
+                if (!customName.empty()) {
+                    info.name = std::move(customName);
+                }
+            }
+            return true;
+        };
+
+        // The client-side copy of an unopened chest has no inventory payload.
+        // In a local/integrated world both sides live in this process, so read
+        // the authoritative server-side container directly. This also keeps
+        // the preview live without opening the chest.
+        if (auto serverLevel = ll::service::getLevel()) {
+            if (auto serverDimension = serverLevel->getDimension(dimensionId).lock()) {
+                auto& serverRegion = serverDimension->getBlockSourceFromMainChunkSource();
+                if (readFrom(serverRegion.tryGetContainer(pos).as_ptr())) {
+                    return;
+                }
+            }
+        }
+
+        readFrom(clientRegion.tryGetContainer(pos).as_ptr());
+    } catch (std::exception const& error) {
+        info.hasContainer = false;
+        info.containerEntries.clear();
+        info.containerTruncated = false;
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            if (auto mod = ll::mod::NativeMod::current()) {
+                mod->getLogger().warn("[jades] container preview unavailable: {}", error.what());
+            }
+        }
+    } catch (...) {
+        info.hasContainer = false;
+        info.containerEntries.clear();
+        info.containerTruncated = false;
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            if (auto mod = ll::mod::NativeMod::current()) {
+                mod->getLogger().warn("[jades] container preview unavailable (unknown exception)");
+            }
+        }
+    }
 }
 
 std::string localizedBlockName(Block const& block, ItemStack const& iconStack, bool hasIcon) {
     std::string name;
     if (hasIcon) {
         name = cleanText(iconStack.getHoverName());
+        if (name.empty() || looksLikeTranslationKey(name)) {
+            std::string const translated = translateGameKey(name);
+            if (!translated.empty()) {
+                name = translated;
+            }
+        }
     }
     if (name.empty() || looksLikeTranslationKey(name)) {
         name = translateGameKey(block.getDescriptionId());
@@ -395,26 +637,27 @@ TargetInfo queryTarget(ClientInstance& client) {
 
         info.kind         = TargetKind::Block;
         info.typeId       = id;
-        info.modNamespace = namespaceOf(id);
-        info.iconStack.reinit(block, 1);
+        info.iconStack    = makeBlockIconStack(block, *region, hit.mBlock);
         // A fresh icon stack has never been picked up. Clear the pickup-pop
         // animation state explicitly: renderGuiItemNew reads the pickup time
         // to scale/squeeze the icon, and an inherited/default timestamp makes
         // block icons render distorted instead of as a clean 16x16 cube.
-        clearPickupAnimation(info.iconStack);
         info.hasItemIcon = !info.iconStack.isNull() && static_cast<bool>(info.iconStack.mItem);
+        info.modNamespace = namespaceOf(info.hasItemIcon ? info.iconStack.getTypeName() : id);
         info.name        = localizedBlockName(block, info.iconStack, info.hasItemIcon);
         ToolRequirement const requirement = toolRequirementOf(block, &player->getCarriedItem());
         info.tool      = requirement.label;
         info.toolIcon  = requirement.icon;
+        info.toolTier  = requirement.tier;
         info.canHarvest = requirement.canHarvest;
         if (info.toolIcon != ToolIcon::None) {
-            info.toolStack.reinit(iconItemForTool(info.toolIcon), 1, 0);
+            info.toolStack.reinit(iconItemForTool(info.toolIcon, info.toolTier), 1, 0);
             clearPickupAnimation(info.toolStack);
             if (info.toolStack.isNull()) {
                 info.toolIcon = ToolIcon::None;
             }
         }
+        populateContainerInfo(info, *region, player->getDimensionId(), hit.mBlock);
         return info;
     }
 

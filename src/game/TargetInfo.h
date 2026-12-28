@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "mc/world/item/ItemStack.h"
 
@@ -26,6 +27,12 @@ enum class ToolIcon : uint8_t {
     Mace,
 };
 
+struct ContainerEntry {
+    ItemStack stack{};
+    int       damage    = 0;
+    int       maxDamage = 0;
+};
+
 /// A frame-local, owning snapshot of everything the HUD needs for one target.
 /// Nothing in this structure outlives the UI callback that produced it.
 struct TargetInfo {
@@ -36,11 +43,16 @@ struct TargetInfo {
     std::string tool;
 
     ToolIcon  toolIcon  = ToolIcon::None;
+    int       toolTier  = 0;
     ItemStack toolStack{};
     bool      canHarvest = true;
 
     bool      hasItemIcon = false;
     ItemStack iconStack{};
+
+    bool                       hasContainer = false;
+    std::vector<ContainerEntry> containerEntries;
+    bool                       containerTruncated = false;
 
     int health    = 0;
     int maxHealth = 0;

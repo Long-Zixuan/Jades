@@ -20,9 +20,10 @@ Supports Minecraft Bedrock 26.60.x client, LeviLamina 26.60.13, Windows x64.
 
 ## Features
 
-- **Block info**: shows the item icon, localized name, and namespace.
-- **Tool icon**: shows the fastest breaking tool using vanilla item sprites — wooden pickaxe, axe, shovel, hoe, sword, shears, or mace.
-- **Harvest cross**: a red `X` appears only when the held item cannot obtain drops from the block. Grass, dirt, and logs can be harvested by hand, so they never get an `X`; stone gets an `X` when empty-handed or using the wrong tool, but not with a suitable pickaxe.
+- **Block info**: shows the item icon, localized name, and namespace. Beds, variant blocks, and third-party mod blocks are resolved through the game's item mapping.
+- **Chest preview**: in a local/integrated-server world, pointing at a chest or another container shows its name and contents, stack counts, and tool durability bars like the reference. A double chest shows up to 54 non-empty stacks; an empty container shows `空`.
+- **Tool icon and tier**: shows the fastest breaking tool with its required minimum material tier — for example, obsidian shows a diamond pickaxe. Wood, stone, iron, diamond, and netherite tools are supported, along with shears and the mace.
+- **Harvest cross**: a red `X` appears only when the held item cannot obtain drops from the block. Grass, dirt, and logs can be harvested by hand, so they never get an `X`; stone gets an `X` when empty-handed, and obsidian gets an `X` with an iron pickaxe but not with a diamond pickaxe.
 - **Entity info**: shows the localized name, namespace, and a unified **heart icon + `current/max health`**, such as `10/10`. Health is not displayed as a varying number of hearts.
 - **Compact HUD**: near-black translucent background, thin grey border, white pixel text, and an italic blue namespace.
 - **Automatic hiding**: hidden while containers, pause, chat input, loading screens, or menus are open, and when there is no target, no valid block, or the target is out of range.
