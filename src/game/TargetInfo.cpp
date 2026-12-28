@@ -1,6 +1,7 @@
 #include "game/TargetInfo.h"
 #include "game/ItemStackUtil.h"
 #include "client/ContainerPreview.h"
+#include "config/Settings.h"
 
 #include "ll/api/mod/NativeMod.h"
 
@@ -8,6 +9,10 @@
 #include "mc/world/actor/Actor.h"
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/world/actor/player/Player.h"
+#include "mc/world/actor/ActorCategory.h"
+#include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
+#include "mc/world/effect/MobEffect.h"
+#include "mc/world/effect/MobEffectInstance.h"
 #include "mc/world/level/BlockSource.h"
 #include "mc/deps/core/string/HashedString.h"
 #include "mc/world/level/block/Block.h"
@@ -23,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdio>
 #include <cmath>
 #include <exception>
 #include <optional>
@@ -30,6 +36,11 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#if defined(_WIN32)
+#include <windows.h>
+#pragma comment(lib, "user32")
+#endif
 
 namespace jades {
 
@@ -536,6 +547,151 @@ std::string localizedActorName(Actor const& actor, std::string const& typeName) 
     return name;
 }
 
+
+std::string romanEffectLevel(int amplifier) {
+    static constexpr std::array<std::string_view, 10> kRoman{
+        "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
+    };
+    int const level = std::clamp(amplifier + 1, 1, static_cast<int>(kRoman.size()));
+    return std::string(kRoman[static_cast<std::size_t>(level - 1)]);
+}
+
+std::string effectDisplayName(std::uint32_t effectId) {
+    std::string name;
+    try {
+        name = cleanText(MobEffect::getNameById(effectId));
+    } catch (...) {
+        return "效果 #" + std::to_string(effectId);
+    }
+    if (name.empty()) {
+        return "效果 #" + std::to_string(effectId);
+    }
+    if (looksLikeTranslationKey(name)) {
+        std::string translated = translateGameKey(name);
+        if (!translated.empty()) {
+            return translated;
+        }
+    }
+    std::string lower = toLowerAscii(name);
+    // getNameById may return an identifier such as "speed" or "minecraft:speed".
+    for (std::string const& prefix : {"potion.", "effect.", "minecraft:"}) {
+        if (lower.starts_with(prefix)) {
+            lower.erase(0, prefix.size());
+            break;
+        }
+    }
+    for (std::string const& key : {std::string("potion.") + lower, std::string("effect.") + lower}) {
+        std::string translated = translateGameKey(key);
+        if (!translated.empty()) {
+            return translated;
+        }
+    }
+    return name;
+}
+
+std::string formatEffectDuration(int ticks) {
+    if (ticks < 0) {
+        return "∞";
+    }
+    int seconds = ticks / 20;
+    int const minutes = seconds / 60;
+    seconds %= 60;
+    char buffer[32]{};
+    if (minutes > 0) {
+        std::snprintf(buffer, sizeof(buffer), "%d:%02d", minutes, seconds);
+    } else {
+        std::snprintf(buffer, sizeof(buffer), "%d:%02d", 0, seconds);
+    }
+    return buffer;
+}
+
+void appendEntityExtras(TargetInfo& info, Actor& actor, bool shiftDown) {
+    auto const& cfg = config::settingsConst();
+
+    try {
+        if (cfg.showOwner && actor.isTame()) {
+            if (Player* owner = actor.getPlayerOwner()) {
+                std::string name = cleanText(owner->getNameTag());
+                if (name.empty()) {
+                    name = cleanText(owner->getRealName());
+                }
+                if (!name.empty()) {
+                    info.ownerName = name;
+                    info.extraLines.push_back(InfoLine{"主人: " + name});
+                }
+            } else if (Mob* owner = actor.getOwner()) {
+                std::string name = cleanText(owner->getNameTag());
+                if (name.empty()) {
+                    name = localizedActorName(*owner, owner->getTypeName());
+                }
+                if (!name.empty()) {
+                    info.ownerName = name;
+                    info.extraLines.push_back(InfoLine{"主人: " + name});
+                }
+            }
+            if (info.ownerName.empty()) {
+                info.extraLines.push_back(InfoLine{"已驯服"});
+            }
+            if (actor.isSitting()) {
+                info.extraLines.push_back(InfoLine{"状态: 坐下"});
+            }
+        }
+        if (actor.isBaby()) {
+            info.extraLines.push_back(InfoLine{"幼年"});
+        }
+        if (actor.isLeashed()) {
+            info.extraLines.push_back(InfoLine{"被拴住"});
+        }
+    } catch (...) {
+    }
+
+    if (!actor.hasCategory(ActorCategory::Mob)) {
+        return;
+    }
+
+    try {
+        if (cfg.showArmor) {
+            int pieces = 0;
+            for (auto slot : {
+                     SharedTypes::Legacy::ArmorSlot::Head,
+                     SharedTypes::Legacy::ArmorSlot::Torso,
+                     SharedTypes::Legacy::ArmorSlot::Legs,
+                     SharedTypes::Legacy::ArmorSlot::Feet,
+                 }) {
+                auto const& armor = actor.getArmor(slot);
+                if (!armor.isNull() && armor.mItem) {
+                    ++pieces;
+                }
+            }
+            if (pieces > 0) {
+                info.extraLines.push_back(InfoLine{"护甲: " + std::to_string(pieces) + " 件"});
+            }
+        }
+        if (cfg.showEffects && actor.hasAnyEffects()) {
+            auto const& effects = actor.getAllEffects();
+            int shown = 0;
+            for (auto const& effect : effects) {
+                if (shown >= 5) break;
+                std::string line = effectDisplayName(effect.mId) + " " + romanEffectLevel(effect.mAmplifier);
+                int const ticks = effect.mDuration.get().mValue;
+                if (ticks >= 0) {
+                    line += "  " + formatEffectDuration(ticks);
+                }
+                info.extraLines.push_back(InfoLine{std::move(line)});
+                ++shown;
+            }
+            if (effects.size() > static_cast<std::size_t>(shown)) {
+                info.extraLines.push_back(InfoLine{"还有 " + std::to_string(effects.size() - shown) + " 种效果"});
+            }
+        }
+    } catch (...) {
+    }
+
+    if (cfg.showDetailsOnShift && shiftDown) {
+        info.extraLines.push_back(InfoLine{"类型: " + info.typeId});
+    }
+}
+
 } // namespace
 
 bool isGameplayHud(ClientInstance const& client, std::string const& renderingScreen) {
@@ -621,6 +777,11 @@ TargetInfo queryTarget(ClientInstance& client) {
         info.name         = localizedActorName(*actor, id);
         info.health       = actor->getHealth();
         info.maxHealth    = actor->getMaxHealth();
+        bool shiftDown = false;
+#if defined(_WIN32)
+        shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+#endif
+        appendEntityExtras(info, *actor, shiftDown);
         return info;
     }
 

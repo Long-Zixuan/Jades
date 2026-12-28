@@ -1,0 +1,181 @@
+#include "config/Settings.h"
+
+#include "ll/api/mod/NativeMod.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace jades::config {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+Settings gSettings;
+
+fs::path configDir() {
+    auto mod = ll::mod::NativeMod::current();
+    if (!mod) {
+        return fs::path("config") / "jades";
+    }
+    return fs::path(mod->getModDir()) / "config" / "jades";
+}
+
+fs::path activeFile() { return configDir() / "settings.json"; }
+
+fs::path profileFile(int index) {
+    return configDir() / "profiles" / ("profile" + std::to_string(std::clamp(index, 0, 3)) + ".json");
+}
+
+std::string readFile(fs::path const& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return {};
+    }
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+bool writeFile(fs::path const& path, std::string const& text) {
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        return false;
+    }
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    return static_cast<bool>(out);
+}
+
+template <class T>
+void readValue(nlohmann::json const& j, char const* key, T& out) {
+    auto const it = j.find(key);
+    if (it != j.end()) {
+        try {
+            out = it->get<T>();
+        } catch (...) {
+        }
+    }
+}
+
+nlohmann::json toJson(Settings const& s) {
+    nlohmann::json j;
+    j["version"]             = 1;
+    j["profile"]             = s.profile;
+    j["showNamespace"]       = s.showNamespace;
+    j["showTool"]            = s.showTool;
+    j["showContainer"]       = s.showContainer;
+    j["showOwner"]           = s.showOwner;
+    j["showHealth"]          = s.showHealth;
+    j["showArmor"]           = s.showArmor;
+    j["showEffects"]         = s.showEffects;
+    j["showDetailsOnShift"]  = s.showDetailsOnShift;
+    j["enableFluids"]        = s.enableFluids;
+    j["theme"]               = s.theme;
+    j["position"]            = s.position;
+    j["scale"]               = s.scale;
+    j["opacity"]             = s.opacity;
+    return j;
+}
+
+bool fromJson(nlohmann::json const& j, Settings& s) {
+    if (!j.is_object()) {
+        return false;
+    }
+    Settings next{};
+    readValue(j, "profile", next.profile);
+    readValue(j, "showNamespace", next.showNamespace);
+    readValue(j, "showTool", next.showTool);
+    readValue(j, "showContainer", next.showContainer);
+    readValue(j, "showOwner", next.showOwner);
+    readValue(j, "showHealth", next.showHealth);
+    readValue(j, "showArmor", next.showArmor);
+    readValue(j, "showEffects", next.showEffects);
+    readValue(j, "showDetailsOnShift", next.showDetailsOnShift);
+    readValue(j, "enableFluids", next.enableFluids);
+    readValue(j, "theme", next.theme);
+    readValue(j, "position", next.position);
+    readValue(j, "scale", next.scale);
+    readValue(j, "opacity", next.opacity);
+    next.profile = std::clamp(next.profile, 0, 3);
+    next.scale   = std::clamp(next.scale, 0.55f, 1.6f);
+    next.opacity = std::clamp(next.opacity, 0.2f, 1.0f);
+    s            = next;
+    return true;
+}
+
+} // namespace
+
+Settings& settings() { return gSettings; }
+Settings const& settingsConst() { return gSettings; }
+
+void loadSettings() {
+    Settings loaded{};
+    auto const text = readFile(activeFile());
+    if (!text.empty()) {
+        auto parsed = nlohmann::json::parse(text, nullptr, false);
+        if (!parsed.is_discarded()) {
+            fromJson(parsed, loaded);
+        }
+    }
+    loaded.profile = std::clamp(loaded.profile, 0, 3);
+    gSettings      = loaded;
+}
+
+bool saveSettings() {
+    try {
+        auto const text = toJson(gSettings).dump(2);
+        bool ok = writeFile(activeFile(), text);
+        ok      = writeFile(profileFile(gSettings.profile), text) && ok;
+        return ok;
+    } catch (...) {
+        return false;
+    }
+}
+
+void switchProfile(int index) {
+    index = std::clamp(index, 0, 3);
+    if (index == gSettings.profile) {
+        return;
+    }
+    saveSettings();
+    int const previous = gSettings.profile;
+    (void)previous;
+
+    Settings next{};
+    next.profile = index;
+    auto const text = readFile(profileFile(index));
+    if (!text.empty()) {
+        auto parsed = nlohmann::json::parse(text, nullptr, false);
+        if (!parsed.is_discarded()) {
+            fromJson(parsed, next);
+            next.profile = index;
+        }
+    }
+    gSettings = next;
+    saveSettings();
+}
+
+void resetCurrentProfile() {
+    int const profile = gSettings.profile;
+    gSettings         = Settings{};
+    gSettings.profile = profile;
+    saveSettings();
+}
+
+std::vector<std::string> const& positionNames() {
+    static std::vector<std::string> const names{"top", "center", "bottom"};
+    return names;
+}
+
+std::string positionLabel(std::string const& id) {
+    if (id == "top") return "顶部";
+    if (id == "center") return "居中";
+    if (id == "bottom") return "底部";
+    return id;
+}
+
+} // namespace jades::config

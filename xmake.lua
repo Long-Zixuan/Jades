@@ -14,6 +14,7 @@ option_end()
 
 add_requires("levilamina 26.60.13", {configs = {target_type = get_config("target_type")}})
 add_requires("levibuildscript")
+add_requires("nlohmann_json v3.12.0")
 
 if not has_config("vs_runtime") then
     set_runtimes("MD")
@@ -24,7 +25,7 @@ target("jades")
     add_rules("@levibuildscript/linkrule")
     add_rules("@levibuildscript/modpacker", {modVersion = "0.0.2-alpha"})
 
-    add_packages("levilamina")
+    add_packages("levilamina", "nlohmann_json")
     set_kind("shared")
     set_languages("c++20")
     set_symbols("debug")
@@ -37,7 +38,7 @@ target("jades")
     if is_config("target_type", "server") then
         add_defines("JADES_SERVER=1")
         -- The dedicated server target contains no HUD, renderer, or client code.
-        remove_files("src/game/**.cpp", "src/render/**.cpp", "src/ui/**.cpp", "src/client/**.cpp")
+        remove_files("src/game/**.cpp", "src/render/**.cpp", "src/ui/**.cpp", "src/client/**.cpp", "src/config/**.cpp")
     else
         add_defines("JADES_CLIENT=1")
     end

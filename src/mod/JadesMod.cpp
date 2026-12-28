@@ -6,11 +6,14 @@
 
 #if defined(JADES_CLIENT)
 #include "client/ContainerPreview.h"
+#include "config/Settings.h"
 #include "game/TargetInfo.h"
 #include "ui/JadesHud.h"
+#include "ui/SettingsScreen.h"
 
 #include "ll/api/event/EventBus.h"
 #include "ll/api/event/input/KeyInputEvent.h"
+#include "ll/api/event/input/MouseInputEvent.h"
 #include "ll/api/event/render/UIRenderEvent.h"
 #include "ll/api/service/Bedrock.h"
 
@@ -31,6 +34,7 @@ namespace {
 #if defined(JADES_CLIENT)
 ll::event::ListenerPtr g_renderListener;
 ll::event::ListenerPtr g_keyListener;
+ll::event::ListenerPtr g_mouseListener;
 bool                   g_hudVisible    = true;
 bool                   g_toggleKeyHeld = false;
 std::atomic<bool>      g_toggleRequested{false};
@@ -54,7 +58,17 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
             }
         }
 
-        if (!client || !g_hudVisible) {
+        if (!client) {
+            return;
+        }
+
+        // The settings screen is a client-side modal overlay. While it is open
+        // the normal target HUD is hidden and the panel owns mouse/key input.
+        if (ui::isSettingsOpen()) {
+            ui::renderSettings(event.uiRenderContext(), *client);
+            return;
+        }
+        if (!g_hudVisible) {
             return;
         }
 
@@ -92,6 +106,9 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
 }
 
 void onKeyInput(ll::event::input::KeyInputEvent& event) {
+    if (ui::handleSettingsKeyInput(event)) {
+        return;
+    }
     if (event.keyCode() != Keyboard::Numpad1) {
         return;
     }
@@ -108,6 +125,16 @@ void onKeyInput(ll::event::input::KeyInputEvent& event) {
     }
 
     g_toggleRequested.store(true, std::memory_order_release);
+}
+
+void onMouseInput(ll::event::input::MouseInputEvent& event) { ui::handleSettingsMouseInput(event); }
+
+void removeMouseListener() {
+    if (!g_mouseListener) {
+        return;
+    }
+    ll::event::EventBus::getInstance().removeListener<ll::event::input::MouseInputEvent>(g_mouseListener);
+    g_mouseListener.reset();
 }
 
 void removeRenderListener() {
@@ -153,6 +180,11 @@ bool JadesMod::enable() {
     if (!g_keyListener) {
         g_keyListener = bus.emplaceListener<ll::event::input::KeyInputEvent>(&onKeyInput);
     }
+    if (!g_mouseListener) {
+        g_mouseListener = bus.emplaceListener<ll::event::input::MouseInputEvent>(&onMouseInput);
+    }
+    config::loadSettings();
+    ui::installSettingsScreen();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
@@ -160,7 +192,7 @@ bool JadesMod::enable() {
 #endif
     server::enableContainerServer();
 #if defined(JADES_CLIENT)
-    getSelf().getLogger().info("jades enabled: HUD, NumPad1 toggle and local host bridge registered.");
+    getSelf().getLogger().info("jades enabled: HUD, NumPad0 settings, NumPad1 toggle and local host bridge registered.");
 #else
     getSelf().getLogger().info("jades enabled: server container request handler registered.");
 #endif
@@ -171,6 +203,9 @@ bool JadesMod::disable() {
 #if defined(JADES_CLIENT)
     removeRenderListener();
     removeKeyListener();
+    removeMouseListener();
+    ui::uninstallSettingsScreen();
+    config::saveSettings();
     client::disableContainerPreview();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
@@ -185,6 +220,9 @@ bool JadesMod::unload() {
 #if defined(JADES_CLIENT)
     removeRenderListener();
     removeKeyListener();
+    removeMouseListener();
+    ui::uninstallSettingsScreen();
+    config::saveSettings();
     client::disableContainerPreview();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;

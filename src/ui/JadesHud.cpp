@@ -4,6 +4,9 @@
 #include "render/HudGraphics.h"
 #include "ui/PixelIcons.h"
 
+#include "config/Settings.h"
+#include "ui/Theme.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -13,6 +16,8 @@
 namespace jades {
 
 namespace {
+
+using ui::Theme;
 
 constexpr uint32_t kPanelBackground = 0xE6141414u;
 constexpr uint32_t kBorderTop       = 0xFF2E2E2Fu;
@@ -91,62 +96,100 @@ std::string fitText(render::HudGraphics& g, std::string const& text, int maxWidt
     return shortened + suffix;
 }
 
-/// 1 logical-pixel reference border with lighter top/upper sides and darker
-/// bottom/lower sides, matching the near-black tooltip in the reference image.
-void drawReferencePanel(render::HudGraphics& g, int x, int y, int w, int h) {
-    g.fill(static_cast<float>(x), static_cast<float>(y), static_cast<float>(x + w), static_cast<float>(y + h), kPanelBackground);
+/// Theme-driven tooltip frame. Dark/Classic/One Probe/Slim use a near-black
+/// body; Create uses a parchment body. Shapes are code-generated rectangles.
+void drawReferencePanel(render::HudGraphics& g, int x, int y, int w, int h, Theme const& theme) {
+    g.fill(static_cast<float>(x), static_cast<float>(y), static_cast<float>(x + w), static_cast<float>(y + h), theme.panelBackground);
 
-    g.fill(static_cast<float>(x), static_cast<float>(y), static_cast<float>(x + w), static_cast<float>(y + 1), kBorderTop);
-    g.fill(static_cast<float>(x), static_cast<float>(y + h - 1), static_cast<float>(x + w), static_cast<float>(y + h), kBorderBottom);
+    int const bw = std::max(1, theme.borderWidth);
+    for (int t = 0; t < bw; ++t) {
+        uint32_t const topColor = t == 0 ? theme.borderTop : theme.borderMiddle;
+        g.fill(static_cast<float>(x + t), static_cast<float>(y + t), static_cast<float>(x + w - t), static_cast<float>(y + t + 1), topColor);
+        g.fill(static_cast<float>(x + t), static_cast<float>(y + h - t - 1), static_cast<float>(x + w - t), static_cast<float>(y + h - t), theme.borderBottom);
 
-    int const topEnd = y + std::max(2, (h * 42) / 100);
-    int const midEnd = y + std::max(topEnd - y + 1, (h * 78) / 100);
+        int const topEnd = y + std::max(2, (h * 42) / 100);
+        int const midEnd = y + std::max(topEnd - y + 1, (h * 78) / 100);
+        auto const drawSide = [&](int sideX) {
+            g.fill(static_cast<float>(sideX), static_cast<float>(y + t + 1), static_cast<float>(sideX + 1), static_cast<float>(topEnd), theme.borderTop);
+            g.fill(static_cast<float>(sideX), static_cast<float>(topEnd), static_cast<float>(sideX + 1), static_cast<float>(midEnd), theme.borderMiddle);
+            g.fill(static_cast<float>(sideX), static_cast<float>(midEnd), static_cast<float>(sideX + 1), static_cast<float>(y + h - t - 1), theme.borderBottom);
+        };
+        drawSide(x + t);
+        drawSide(x + w - t - 1);
+    }
+}
 
-    auto const drawSide = [&](int sideX) {
-        g.fill(static_cast<float>(sideX), static_cast<float>(y + 1), static_cast<float>(sideX + 1), static_cast<float>(topEnd), kBorderTop);
-        g.fill(static_cast<float>(sideX), static_cast<float>(topEnd), static_cast<float>(sideX + 1), static_cast<float>(midEnd), kBorderMiddle);
-        g.fill(static_cast<float>(sideX), static_cast<float>(midEnd), static_cast<float>(sideX + 1), static_cast<float>(y + h - 1), kBorderBottom);
-    };
-    drawSide(x);
-    drawSide(x + w - 1);
+bool toolVisible(TargetInfo const& target) {
+    return config::settingsConst().showTool && target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
+}
+
+constexpr float kExtraScale = 0.8f;
+constexpr int   kExtraStep  = 10;
+
+int extraLinesHeight(TargetInfo const& target) {
+    return target.extraLines.empty() ? 0 : static_cast<int>(target.extraLines.size()) * kExtraStep + 1;
+}
+
+int extraLinesWidth(render::HudGraphics& g, TargetInfo const& target) {
+    int widest = 0;
+    for (auto const& line : target.extraLines) {
+        int width = g.stringWidth(line.text, kExtraScale);
+        if (line.hasIcon && !line.icon.isNull()) {
+            width += 10;
+        }
+        widest = std::max(widest, width);
+    }
+    return widest;
+}
+
+void drawExtraLines(render::HudGraphics& g, int x, int y, int w, TargetInfo const& target, Theme const& theme) {
+    int cy = y;
+    for (auto const& line : target.extraLines) {
+        int tx = x + 5;
+        if (line.hasIcon && !line.icon.isNull()) {
+            g.renderItem(line.icon, static_cast<float>(x + 4), static_cast<float>(cy - 1), 0.5f);
+            tx = x + 14;
+        }
+        std::string const shown = fitText(g, line.text, w - (tx - x) - 4, kExtraScale);
+        g.drawString(shown, tx, cy, theme.textPrimary, theme.shadow, kExtraScale);
+        cy += kExtraStep;
+    }
 }
 
 int blockCardWidth(render::HudGraphics& g, TargetInfo const& target) {
-    bool const hasToolIcon = target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
+    bool const hasToolIcon = toolVisible(target);
+    auto const& cfg        = config::settingsConst();
 
     int const nameW = g.stringWidth(target.name, 1.0f);
-    std::string const nsText = displayNamespace(target.modNamespace);
-    int const nsW = g.stringWidth(nsText, kNamespaceScaleF);
+    int const nsW   = cfg.showNamespace ? g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF) : 0;
+    int const extraW = extraLinesWidth(g, target);
 
-    // With an icon the right 15 logical px are reserved for the 12 px sprite and
-    // its 3 px margin. Reference: 24 + 25-char-name + gap + 15 -> min 71.
     int const desired = std::max({
         kBlockMinWidth,
         kBlockTextX + nameW + (hasToolIcon ? 5 : 4) + (hasToolIcon ? 15 : 0),
-        kBlockTextX + nsW + 4,
+        cfg.showNamespace ? kBlockTextX + nsW + 4 : 0,
+        extraW > 0 ? extraW + 10 : 0,
     });
     int const maxW = std::max(kBlockMinWidth, g.screenWidth() - 16);
     return std::min(desired, maxW);
 }
 
 int entityCardWidth(render::HudGraphics& g, TargetInfo const& target) {
+    auto const& cfg = config::settingsConst();
     std::string const healthText =
         std::to_string(std::max(0, target.health)) + "/" + std::to_string(std::max(0, target.maxHealth));
-    std::string const nsText = displayNamespace(target.modNamespace);
-
-    int const healthW = g.stringWidth(healthText, 1.0f);
+    int const healthW = cfg.showHealth ? g.stringWidth(healthText, 1.0f) : 0;
     int const nameW   = g.stringWidth(target.name, 1.0f);
-    int const nsW     = g.stringWidth(nsText, kNamespaceScaleF);
+    int const nsW     = cfg.showNamespace ? g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF) : 0;
+    int const extraW  = extraLinesWidth(g, target);
 
-    // Reference geometry: heart starts at x+4 (9x9 sprite), namespace at x+3.
-    // A single pixel heart followed by "current/max" is the unified health
-    // format requested for this mod; the card grows only if the number is long.
     int const healthEnd = kEntityHeartX + 9 + 3 + healthW;
     int const desired = std::max({
         kEntityMinWidth,
-        healthEnd + 4,
+        cfg.showHealth ? healthEnd + 4 : 0,
         kEntityTextX + nameW + 4,
-        kEntityTextX + nsW + 4,
+        cfg.showNamespace ? kEntityTextX + nsW + 4 : 0,
+        extraW > 0 ? extraW + 10 : 0,
     });
     int const maxW = std::max(kEntityMinWidth, g.screenWidth() - 16);
     return std::min(desired, maxW);
@@ -164,99 +207,102 @@ ContainerLayout containerLayout(render::HudGraphics& g, TargetInfo const& target
     int const count = static_cast<int>(target.containerEntries.size());
     int const cols  = std::clamp(count, 1, kContainerMaxColumns);
     int const rows  = std::max(1, (count + kContainerMaxColumns - 1) / kContainerMaxColumns);
-    bool const hasToolIcon = target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
+    bool const hasToolIcon = toolVisible(target);
+    auto const& cfg = config::settingsConst();
 
-    int const nameW    = g.stringWidth(target.name, 1.0f);
-    int const nsW      = g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF);
-    int const gridW    = kContainerGridX + cols * kContainerSlotStep + 4;
-    int const headerW  = kContainerTextX + nameW + (hasToolIcon ? 20 : 4);
-    int const footerW  = kContainerTextX + nsW + 4;
-    int const maxW     = std::max(kBlockMinWidth, g.screenWidth() - 16);
-    int const width    = std::min(maxW, std::max({kBlockMinWidth, gridW, headerW, footerW}));
-    int const nsY      = kContainerGridY + rows * kContainerSlotStep + 2;
-    int const height   = nsY + 12;
+    int const nameW   = g.stringWidth(target.name, 1.0f);
+    int const nsW     = cfg.showNamespace ? g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF) : 0;
+    int const gridW   = kContainerGridX + cols * kContainerSlotStep + 4;
+    int const headerW = kContainerTextX + nameW + (hasToolIcon ? 20 : 4);
+    int const footerW = cfg.showNamespace ? kContainerTextX + nsW + 4 : 0;
+    int const extraW  = extraLinesWidth(g, target);
+    int const maxW    = std::max(kBlockMinWidth, g.screenWidth() - 16);
+    int const width   = std::min(maxW, std::max({kBlockMinWidth, gridW, headerW, footerW, extraW > 0 ? extraW + 10 : 0}));
+    int const nsY     = kContainerGridY + rows * kContainerSlotStep + 2;
+    int const height  = nsY + 12;
 
     return {width, height, rows, cols, nsY};
 }
 
-void drawBlockCard(render::HudGraphics& g, int x, int y, int w, TargetInfo const& target) {
-    bool const hasToolIcon = target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
+void drawBlockCard(render::HudGraphics& g, int x, int y, int w, int h, TargetInfo const& target, Theme const& theme) {
+    bool const hasToolIcon = toolVisible(target);
+    auto const& cfg        = config::settingsConst();
     std::string const nsText = displayNamespace(target.modNamespace);
 
-    drawReferencePanel(g, x, y, w, kBlockHeight);
+    drawReferencePanel(g, x, y, w, h, theme);
 
     float const toolX = static_cast<float>(x + w) - kToolRightMargin - 16.0f * kToolCell;
     float const toolY = static_cast<float>(y) + kToolY;
     if (hasToolIcon) {
-        // The reference uses the actual wooden pickaxe item sprite at 0.75x.
-        // Render real wooden tools for every category via the game renderer.
         g.renderItem(target.toolStack, toolX, toolY, kToolCell);
     }
-
     if (target.hasItemIcon) {
-        // Scale 1.0 gives the 16x16 block icon (64 physical px at GUI scale 4)
-        // exactly as in the reference. Pickup animation state is cleared when
-        // TargetInfo is built so renderGuiItemNew cannot stretch the icon.
-        g.renderItem(target.iconStack, x + kBlockIconX, y + kBlockIconY, kBlockItemScale);
+        g.renderItem(target.iconStack, static_cast<float>(x + kBlockIconX), static_cast<float>(y + kBlockIconY), kBlockItemScale);
     }
-
     if (hasToolIcon && !target.canHarvest) {
-        // Only an actual harvest failure gets the red X. A slower-but-valid
-        // tool (or bare hands on grass/dirt/wood) never gets this marker.
         ui::drawUnavailableCross(g, toolX + kCrossDX, toolY + kCrossDY, 1.0f);
     }
 
     int const nameMaxW = w - kBlockTextX - (hasToolIcon ? 20 : 4);
     int const nsMaxW   = w - kBlockTextX - 4;
     std::string const shownName = fitText(g, target.name, nameMaxW, 1.0f);
-    std::string const shownNs   = fitText(g, nsText, nsMaxW, kNamespaceScaleF);
-    std::string const formattedNs = std::string("\xC2\xA7o") + shownNs;
+    std::string const formattedNs = std::string("\xC2\xA7o") + fitText(g, nsText, nsMaxW, kNamespaceScaleF);
 
-    g.drawString(shownName, x + kBlockTextX, y + kBlockNameY, kTextWhite, true, 1.0f);
-    g.drawString(formattedNs, x + kBlockTextX, y + kBlockNamespaceY, kTextNamespace, true, kNamespaceScaleF);
-
+    g.drawString(shownName, x + kBlockTextX, y + kBlockNameY, theme.textPrimary, theme.shadow, 1.0f);
+    if (cfg.showNamespace) {
+        g.drawString(formattedNs, x + kBlockTextX, y + kBlockNamespaceY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
+    }
     if (!target.hasItemIcon) {
-        g.drawString("?", x + kBlockIconX + 4, y + kBlockIconY + 6, kTextWhite, true, 1.0f);
+        g.drawString("?", x + kBlockIconX + 4, y + kBlockIconY + 6, theme.textPrimary, theme.shadow, 1.0f);
+    }
+    if (!target.extraLines.empty()) {
+        drawExtraLines(g, x, y + kBlockHeight + 1, w, target, theme);
     }
 }
 
-void drawEntityCard(render::HudGraphics& g, int x, int y, int w, TargetInfo const& target) {
+void drawEntityCard(render::HudGraphics& g, int x, int y, int w, int h, TargetInfo const& target, Theme const& theme) {
+    auto const& cfg = config::settingsConst();
     std::string const healthText =
         std::to_string(std::max(0, target.health)) + "/" + std::to_string(std::max(0, target.maxHealth));
     std::string const nsText = displayNamespace(target.modNamespace);
 
-    drawReferencePanel(g, x, y, w, kEntityHeight);
+    drawReferencePanel(g, x, y, w, h, theme);
 
-    ui::drawHeart(g, static_cast<float>(x + kEntityHeartX), static_cast<float>(y + kEntityHealthY), 1.0f);
+    if (cfg.showHealth) {
+        ui::drawHeart(g, static_cast<float>(x + kEntityHeartX), static_cast<float>(y + kEntityHealthY), 1.0f);
+    }
 
-    std::string const shownName     = fitText(g, target.name, w - kEntityTextX - 4, 1.0f);
-    std::string const shownNs       = fitText(g, nsText, w - kEntityTextX - 4, kNamespaceScaleF);
-    std::string const shownHealth   = fitText(g, healthText, std::max(0, w - (kEntityHeartX + 12) - 3), 1.0f);
-    std::string const formattedNs   = std::string("\xC2\xA7o") + shownNs;
+    std::string const shownName = fitText(g, target.name, w - kEntityTextX - 4, 1.0f);
+    std::string const shownNs   = fitText(g, nsText, w - kEntityTextX - 4, kNamespaceScaleF);
+    std::string const shownHealth = fitText(g, healthText, std::max(0, w - (kEntityHeartX + 12) - 3), 1.0f);
+    std::string const formattedNs = std::string("\xC2\xA7o") + shownNs;
 
-    g.drawString(shownName, x + kEntityTextX, y + kEntityNameY, kTextWhite, true, 1.0f);
-    g.drawString(
-        shownHealth,
-        x + kEntityHeartX + 9 + 3,
-        y + kEntityHealthY,
-        kTextWhite,
-        true,
-        1.0f
-    );
-    g.drawString(formattedNs, x + kEntityTextX, y + kEntityNamespaceY, kTextNamespace, true, kNamespaceScaleF);
+    g.drawString(shownName, x + kEntityTextX, y + kEntityNameY, theme.textPrimary, theme.shadow, 1.0f);
+    if (cfg.showHealth) {
+        g.drawString(shownHealth, x + kEntityHeartX + 9 + 3, y + kEntityHealthY, theme.textPrimary, theme.shadow, 1.0f);
+    }
+    if (cfg.showNamespace) {
+        g.drawString(formattedNs, x + kEntityTextX, y + kEntityNamespaceY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
+    }
+    if (!target.extraLines.empty()) {
+        drawExtraLines(g, x, y + kEntityHeight + 1, w, target, theme);
+    }
 }
 
 void drawContainerCard(
     render::HudGraphics& g,
     int                  x,
     int                  y,
+    int                  h,
     ContainerLayout const& layout,
-    TargetInfo const&    target
+    TargetInfo const&    target,
+    Theme const&         theme
 ) {
-    bool const hasToolIcon = target.toolIcon != ToolIcon::None && !target.toolStack.isNull();
+    bool const hasToolIcon = toolVisible(target);
+    auto const& cfg        = config::settingsConst();
     std::string const nsText = displayNamespace(target.modNamespace);
 
-    drawReferencePanel(g, x, y, layout.width, layout.height);
+    drawReferencePanel(g, x, y, layout.width, h, theme);
 
     float const toolX = static_cast<float>(x + layout.width) - kToolRightMargin - 16.0f * kToolCell;
     float const toolY = static_cast<float>(y) + kToolY;
@@ -264,45 +310,30 @@ void drawContainerCard(
         g.renderItem(target.toolStack, toolX, toolY, kToolCell);
     }
     if (target.hasItemIcon) {
-        g.renderItem(
-            target.iconStack,
-            static_cast<float>(x + kContainerChestIconX),
-            static_cast<float>(y + kContainerChestIconY),
-            0.75f
-        );
+        g.renderItem(target.iconStack, static_cast<float>(x + kContainerChestIconX), static_cast<float>(y + kContainerChestIconY), 0.75f);
     }
 
     int const count = static_cast<int>(target.containerEntries.size());
     for (int i = 0; i < count; ++i) {
         int const slotX = x + kContainerGridX + (i % kContainerMaxColumns) * kContainerSlotStep;
         int const slotY = y + kContainerGridY + (i / kContainerMaxColumns) * kContainerSlotStep;
-        g.renderItem(target.containerEntries[static_cast<size_t>(i)].stack, static_cast<float>(slotX), static_cast<float>(slotY), 1.0f);
+        g.renderItem(target.containerEntries[static_cast<std::size_t>(i)].stack, static_cast<float>(slotX), static_cast<float>(slotY), 1.0f);
     }
 
-    // The reference draws a 13x2 durability strip at the bottom of a tool
-    // slot: green while healthy, yellow/red as the item gets damaged.
     for (int i = 0; i < count; ++i) {
-        auto const& entry = target.containerEntries[static_cast<size_t>(i)];
-        if (entry.maxDamage <= 0) {
-            continue;
-        }
+        auto const& entry = target.containerEntries[static_cast<std::size_t>(i)];
+        if (entry.maxDamage <= 0) continue;
         int const slotX = x + kContainerGridX + (i % kContainerMaxColumns) * kContainerSlotStep;
         int const slotY = y + kContainerGridY + (i / kContainerMaxColumns) * kContainerSlotStep;
         int const barX  = slotX + 2;
         int const barY  = slotY + 14;
-        float     ratio = 1.0f - static_cast<float>(entry.damage) / static_cast<float>(entry.maxDamage);
-        ratio           = std::clamp(ratio, 0.0f, 1.0f);
-        uint32_t const color = ratio > 0.5f ? 0xFF0CFF00u : (ratio > 0.25f ? 0xFFFFFF00u : 0xFFFF3C00u);
-        g.fill(static_cast<float>(barX), static_cast<float>(barY), static_cast<float>(barX + 13), static_cast<float>(barY + 2), 0xFF000000u);
+        float ratio = 1.0f - static_cast<float>(entry.damage) / static_cast<float>(entry.maxDamage);
+        ratio = std::clamp(ratio, 0.0f, 1.0f);
+        uint32_t const color = ratio > 0.5f ? theme.success : (ratio > 0.25f ? theme.warning : theme.danger);
+        g.fill(static_cast<float>(barX), static_cast<float>(barY), static_cast<float>(barX + 13), static_cast<float>(barY + 2), theme.progressBack);
         int const fillWidth = static_cast<int>(std::lround(13.0f * ratio));
         if (fillWidth > 0) {
-            g.fill(
-                static_cast<float>(barX),
-                static_cast<float>(barY),
-                static_cast<float>(barX + fillWidth),
-                static_cast<float>(barY + 1),
-                color
-            );
+            g.fill(static_cast<float>(barX), static_cast<float>(barY), static_cast<float>(barX + fillWidth), static_cast<float>(barY + 1), color);
         }
     }
 
@@ -312,25 +343,26 @@ void drawContainerCard(
 
     int const titleMaxW = layout.width - kContainerTextX - (hasToolIcon ? 20 : 4);
     std::string const shownTitle = fitText(g, target.name, titleMaxW, 1.0f);
-    std::string const shownNs    = fitText(g, nsText, layout.width - kContainerTextX - 4, kNamespaceScaleF);
+    std::string const shownNs = fitText(g, nsText, layout.width - kContainerTextX - 4, kNamespaceScaleF);
     std::string const formattedNs = std::string("\xC2\xA7o") + shownNs;
-    g.drawString(shownTitle, x + kContainerTextX, y + kContainerTitleY, kTextWhite, true, 1.0f);
-    g.drawString(formattedNs, x + kContainerTextX, y + layout.namespaceY, kTextNamespace, true, kNamespaceScaleF);
-
-    if (count == 0) {
-        g.drawString("空", x + kContainerGridX, y + kContainerGridY + 3, kTextMuted, true, 0.75f);
+    g.drawString(shownTitle, x + kContainerTextX, y + kContainerTitleY, theme.textPrimary, theme.shadow, 1.0f);
+    if (cfg.showNamespace) {
+        g.drawString(formattedNs, x + kContainerTextX, y + layout.namespaceY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
     }
-
+    if (count == 0) {
+        g.drawString("空", x + kContainerGridX, y + kContainerGridY + 3, theme.textMuted, theme.shadow, 0.75f);
+    }
     for (int i = 0; i < count; ++i) {
-        int const stackCount = static_cast<int>(target.containerEntries[static_cast<size_t>(i)].stack.mCount);
-        if (stackCount <= 1) {
-            continue;
-        }
+        int const stackCount = static_cast<int>(target.containerEntries[static_cast<std::size_t>(i)].stack.mCount);
+        if (stackCount <= 1) continue;
         int const slotX = x + kContainerGridX + (i % kContainerMaxColumns) * kContainerSlotStep;
         int const slotY = y + kContainerGridY + (i / kContainerMaxColumns) * kContainerSlotStep;
         std::string const countText = std::to_string(stackCount);
-        int const         countW    = g.stringWidth(countText, 0.5f);
-        g.drawString(countText, slotX + 15 - countW, slotY + 12, kTextWhite, true, 0.5f);
+        int const countW = g.stringWidth(countText, 0.5f);
+        g.drawString(countText, slotX + 15 - countW, slotY + 12, theme.textPrimary, theme.shadow, 0.5f);
+    }
+    if (!target.extraLines.empty()) {
+        drawExtraLines(g, x, y + layout.height + 1, layout.width, target, theme);
     }
 }
 
@@ -342,35 +374,50 @@ void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, T
     }
 
     render::HudGraphics g(context, client);
-    int const           screenW = g.screenWidth();
-    int const           screenH = g.screenHeight();
+    int const screenW = g.screenWidth();
+    int const screenH = g.screenHeight();
     if (screenW < 160 || screenH < 100) {
         return;
     }
 
+    auto const& cfg   = config::settingsConst();
+    auto const& theme = ui::themeById(cfg.theme);
+
     bool const isBlock = target.kind == TargetKind::Block;
-    bool const useContainer = isBlock && target.hasContainer && screenW >= 220;
+    bool const useContainer = isBlock && cfg.showContainer && target.hasContainer && screenW >= 220;
+    int const extraH = extraLinesHeight(target);
     ContainerLayout container;
     if (useContainer) {
         container = containerLayout(g, target);
     }
-    int const h = isBlock ? (useContainer ? container.height : kBlockHeight) : kEntityHeight;
-    int        y       = 10;
-    if (y + h > screenH - 6) {
-        y = std::max(4, screenH - h - 6);
+
+    int h = isBlock ? kBlockHeight : kEntityHeight;
+    if (useContainer) {
+        h = container.height;
+    }
+    h += extraH;
+
+    int y = 10;
+    if (cfg.position == "center") {
+        y = std::max(8, (screenH - h) / 2);
+    } else if (cfg.position == "bottom") {
+        y = std::max(4, screenH - h - 8);
+    }
+    if (y + h > screenH - 4) {
+        y = std::max(4, screenH - h - 4);
     }
 
     if (useContainer) {
         int const x = (screenW - container.width) / 2;
-        drawContainerCard(g, x, y, container, target);
+        drawContainerCard(g, x, y, h, container, target, theme);
     } else if (isBlock) {
         int const w = blockCardWidth(g, target);
         int const x = (screenW - w) / 2;
-        drawBlockCard(g, x, y, w, target);
+        drawBlockCard(g, x, y, w, h, target, theme);
     } else {
         int const w = entityCardWidth(g, target);
         int const x = (screenW - w) / 2;
-        drawEntityCard(g, x, y, w, target);
+        drawEntityCard(g, x, y, w, h, target, theme);
     }
     g.flush();
 }

@@ -1,0 +1,40 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace jades::config {
+
+/// Client-side HUD configuration. Persisted under mods/jades/config/jades/.
+struct Settings {
+    bool showNamespace     = true;
+    bool showTool          = true;
+    bool showContainer     = true;
+    bool showOwner         = true;
+    bool showHealth        = true;
+    bool showArmor         = true;
+    bool showEffects       = true;
+    bool showDetailsOnShift = true;
+    bool enableFluids      = true;
+
+    std::string theme    = "dark";
+    std::string position = "top";
+    float       scale    = 1.0f;
+    float       opacity  = 1.0f;
+    int         profile  = 0;
+};
+
+Settings&         settings();
+Settings const&   settingsConst();
+
+void loadSettings();
+bool saveSettings();
+
+/// Switches between the four persistent configuration profiles (0-3).
+void switchProfile(int index);
+void resetCurrentProfile();
+
+std::vector<std::string> const& positionNames();
+std::string positionLabel(std::string const& id);
+
+} // namespace jades::config

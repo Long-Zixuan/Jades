@@ -33,6 +33,14 @@ struct ContainerEntry {
     int       maxDamage = 0;
 };
 
+/// One extra information row rendered under the base card (owner, armor,
+/// status effects, ...). Optional icon is a small item sprite.
+struct InfoLine {
+    std::string text;
+    ItemStack   icon{};
+    bool        hasIcon = false;
+};
+
 /// A frame-local, owning snapshot of everything the HUD needs for one target.
 /// Nothing in this structure outlives the UI callback that produced it.
 struct TargetInfo {
@@ -56,6 +64,9 @@ struct TargetInfo {
 
     int health    = 0;
     int maxHealth = 0;
+
+    std::string          ownerName;
+    std::vector<InfoLine> extraLines;
 
     [[nodiscard]] bool valid() const noexcept { return kind != TargetKind::None; }
 };
