@@ -72,6 +72,12 @@ if (-not $NoBuild) {
         New-Item -ItemType Directory -Path $stageMod -Force -ErrorAction Stop | Out-Null
         Copy-Item -LiteralPath $dll -Destination (Join-Path $stageMod 'jades.dll') -Force
         Copy-Item -LiteralPath $manifest -Destination (Join-Path $stageMod 'manifest.json') -Force
+        $langSource = Join-Path $Root 'lang'
+        if (Test-Path -LiteralPath $langSource) {
+            $stageLang = Join-Path $stageMod 'lang'
+            New-Item -ItemType Directory -Path $stageLang -Force -ErrorAction Stop | Out-Null
+            Copy-Item -Path (Join-Path $langSource '*.json') -Destination $stageLang -Force
+        }
         if ($WithSymbols) {
             $pdb = Join-Path $XmakeBin 'jades.pdb'
             if (Test-Path -LiteralPath $pdb) {

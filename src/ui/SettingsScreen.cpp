@@ -2,6 +2,7 @@
 
 #include "api/JadesProvider.h"
 #include "config/Settings.h"
+#include "i18n/Language.h"
 #include "render/HudGraphics.h"
 #include "ui/JadesHud.h"
 #include "ui/Theme.h"
@@ -64,7 +65,7 @@ struct UiRow {
     bool        on    = false;
 };
 
-constexpr std::array<std::string_view, 4> kModTabs{"通用", "外观", "按键绑定", "危险区"};
+constexpr std::array<std::string_view, 4> kModTabs{"tab.general", "tab.appearance", "tab.keybinds", "tab.danger"};
 
 Page        gPage          = Page::Home;
 bool        gOpen          = false;
@@ -95,7 +96,7 @@ bool matches(std::string_view key, std::string_view label, std::string_view quer
 }
 
 UiRow toggleRow(std::string key, std::string label, bool value) {
-    return UiRow{std::move(key), std::move(label), RowKind::Toggle, value ? "开" : "关", value};
+    return UiRow{std::move(key), std::move(label), RowKind::Toggle, i18n::tr(value ? "toggle.on" : "toggle.off"), value};
 }
 UiRow cycleRow(std::string key, std::string label, std::string value) {
     return UiRow{std::move(key), std::move(label), RowKind::Cycle, std::move(value), false};
@@ -107,29 +108,31 @@ UiRow actionRow(std::string key, std::string label, std::string value) {
     return UiRow{std::move(key), std::move(label), RowKind::Action, std::move(value), false};
 }
 
+std::string themeLabel(std::string const& id) { return i18n::tr("theme." + id); }
+
 std::vector<UiRow> buildModRows(int tab) {
     auto const& cfg = config::settingsConst();
     std::vector<UiRow> rows;
     switch (tab) {
     case 0:
-        rows.push_back(toggleRow("showBlocks", "显示方块", cfg.showBlocks));
-        rows.push_back(toggleRow("showEntities", "显示实体", cfg.showEntities));
-        rows.push_back(toggleRow("showNamespace", "显示来源模组", cfg.showNamespace));
-        rows.push_back(cycleRow("profile", "配置档案", std::to_string(cfg.profile) + " / 3"));
+        rows.push_back(toggleRow("showBlocks", i18n::tr("row.showBlocks"), cfg.showBlocks));
+        rows.push_back(toggleRow("showEntities", i18n::tr("row.showEntities"), cfg.showEntities));
+        rows.push_back(toggleRow("showNamespace", i18n::tr("row.showNamespace"), cfg.showNamespace));
+        rows.push_back(cycleRow("profile", i18n::tr("row.profile"), std::to_string(cfg.profile) + " / 3"));
         break;
     case 1: {
-        rows.push_back(cycleRow("theme", "主题", std::string(themeById(cfg.theme).displayName)));
-        rows.push_back(cycleRow("position", "水平对齐", config::positionLabel(cfg.position)));
+        rows.push_back(cycleRow("theme", i18n::tr("row.theme"), themeLabel(cfg.theme)));
+        rows.push_back(cycleRow("position", i18n::tr("row.position"), config::positionLabel(cfg.position)));
         int const opacityPct = static_cast<int>(cfg.opacity * 100.0f + 0.5f);
-        rows.push_back(cycleRow("opacity", "不透明度", std::to_string(opacityPct) + "%"));
+        rows.push_back(cycleRow("opacity", i18n::tr("row.opacity"), std::to_string(opacityPct) + "%"));
         break;
     }
     case 2:
-        rows.push_back(infoRow("info:numpad0", "打开设置界面", "小键盘 0"));
-        rows.push_back(infoRow("info:numpad1", "显示 / 隐藏 HUD", "小键盘 1"));
+        rows.push_back(infoRow("info:numpad0", i18n::tr("row.keyOpen"), i18n::tr("key.numpad0")));
+        rows.push_back(infoRow("info:numpad1", i18n::tr("row.keyToggle"), i18n::tr("key.numpad1")));
         break;
     default:
-        rows.push_back(actionRow("action:reset", "重置当前档案", "重置"));
+        rows.push_back(actionRow("action:reset", i18n::tr("row.resetProfile"), i18n::tr("action.reset")));
         break;
     }
     return rows;
@@ -138,24 +141,31 @@ std::vector<UiRow> buildModRows(int tab) {
 std::vector<UiRow> buildPluginRows() {
     auto const& cfg = config::settingsConst();
     std::vector<UiRow> rows;
-    rows.push_back(toggleRow("showOwner", "宠物主人", cfg.showOwner));
-    rows.push_back(toggleRow("showHealth", "生命值", cfg.showHealth));
-    rows.push_back(toggleRow("showArmor", "护甲", cfg.showArmor));
-    rows.push_back(toggleRow("showEffects", "状态效果", cfg.showEffects));
-    rows.push_back(toggleRow("showTool", "采掘工具与等级", cfg.showTool));
-    rows.push_back(toggleRow("showContainer", "容器内容预览", cfg.showContainer));
-    rows.push_back(toggleRow("showBrewing", "酿造进度", cfg.showBrewing));
-    rows.push_back(toggleRow("showBeehive", "蜂箱", cfg.showBeehive));
-    rows.push_back(toggleRow("showNoteBlock", "音符盒", cfg.showNoteBlock));
-    rows.push_back(toggleRow("showRedstone", "红石信息", cfg.showRedstone));
-    rows.push_back(toggleRow("showJukebox", "唱片机", cfg.showJukebox));
-    rows.push_back(toggleRow("showLectern", "讲台", cfg.showLectern));
-    rows.push_back(toggleRow("showSpawner", "刷怪笼", cfg.showSpawner));
-    rows.push_back(toggleRow("showItemFrame", "物品展示框", cfg.showItemFrame));
-    rows.push_back(toggleRow("showVillager", "村民职业", cfg.showVillager));
-    rows.push_back(toggleRow("showHorse", "马匹属性", cfg.showHorse));
+    auto add = [&](char const* key, char const* rowKey, bool value) {
+        rows.push_back(toggleRow(key, i18n::tr(rowKey), value));
+    };
+    add("showOwner", "row.showOwner", cfg.showOwner);
+    add("showHealth", "row.showHealth", cfg.showHealth);
+    add("showArmor", "row.showArmor", cfg.showArmor);
+    add("showEffects", "row.showEffects", cfg.showEffects);
+    add("showTool", "row.showTool", cfg.showTool);
+    add("showContainer", "row.showContainer", cfg.showContainer);
+    add("showBrewing", "row.showBrewing", cfg.showBrewing);
+    add("showBeehive", "row.showBeehive", cfg.showBeehive);
+    add("showNoteBlock", "row.showNoteBlock", cfg.showNoteBlock);
+    add("showRedstone", "row.showRedstone", cfg.showRedstone);
+    add("showJukebox", "row.showJukebox", cfg.showJukebox);
+    add("showLectern", "row.showLectern", cfg.showLectern);
+    add("showSpawner", "row.showSpawner", cfg.showSpawner);
+    add("showItemFrame", "row.showItemFrame", cfg.showItemFrame);
+    add("showVillager", "row.showVillager", cfg.showVillager);
+    add("showHorse", "row.showHorse", cfg.showHorse);
     for (auto const& provider : api::listProviders()) {
-        rows.push_back(toggleRow("provider:" + std::to_string(provider.id), "第三方: " + provider.displayName, provider.enabled));
+        rows.push_back(toggleRow(
+            "provider:" + std::to_string(provider.id),
+            i18n::format("plugins.thirdParty", {provider.displayName}),
+            provider.enabled
+        ));
     }
     return rows;
 }
@@ -498,7 +508,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         std::string const title = "Jades";
         int const titleW = g.stringWidth(title, 2.0f);
         g.drawString(title, (sw - titleW) / 2, sh / 3 - 20, 0xFFFFFFFFu, true, 2.0f);
-        std::string const subtitle = "Jades是一款免费的开源模组";
+        std::string const subtitle = i18n::tr("home.subtitle");
         int const subtitleW = g.stringWidth(subtitle, 0.85f);
         g.drawString(subtitle, (sw - subtitleW) / 2, sh / 3 + 4, 0xFFB7B7B7u, true, 0.85f);
 
@@ -509,9 +519,9 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         Rect const modBtn{sw / 2 - bw - 3, by, bw, bh};
         Rect const pluginBtn{sw / 2 + 3, by, bw, bh};
         Rect const doneBtn{sw / 2 - bw / 2, by + bh + 8, bw, bh};
-        drawStoneButton(g, modBtn, "模组设置", modBtn.contains(gMouseX, gMouseY));
-        drawStoneButton(g, pluginBtn, "插件设置", pluginBtn.contains(gMouseX, gMouseY));
-        drawStoneButton(g, doneBtn, "完成", doneBtn.contains(gMouseX, gMouseY));
+        drawStoneButton(g, modBtn, i18n::tr("button.modSettings"), modBtn.contains(gMouseX, gMouseY));
+        drawStoneButton(g, pluginBtn, i18n::tr("button.pluginSettings"), pluginBtn.contains(gMouseX, gMouseY));
+        drawStoneButton(g, doneBtn, i18n::tr("button.done"), doneBtn.contains(gMouseX, gMouseY));
         gHits.push_back(HitRegion{modBtn, "root:mod"});
         gHits.push_back(HitRegion{pluginBtn, "root:plugins"});
         gHits.push_back(HitRegion{doneBtn, "root:done"});
@@ -531,8 +541,8 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     int const saveW = 92;
     Rect const saveBtn{sw - saveW - 8, footerY, saveW, btnH};
     Rect const backBtn{sw - saveW - 8 - 62 - 4, footerY, 62, btnH};
-    drawStoneButton(g, backBtn, "返回", backBtn.contains(gMouseX, gMouseY), 0.85f);
-    drawStoneButton(g, saveBtn, "保存并退出", saveBtn.contains(gMouseX, gMouseY), 0.8f);
+    drawStoneButton(g, backBtn, i18n::tr("button.back"), backBtn.contains(gMouseX, gMouseY), 0.85f);
+    drawStoneButton(g, saveBtn, i18n::tr("button.saveExit"), saveBtn.contains(gMouseX, gMouseY), 0.8f);
     gHits.push_back(HitRegion{backBtn, "back"});
     gHits.push_back(HitRegion{saveBtn, "save_exit"});
 
@@ -549,7 +559,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         drawSidebarFrame(g, sidebar);
 
         gSearchRect = Rect{sidebar.x + 5, sidebar.y + 5, sidebar.w - 10, 13};
-        drawSearchBox(g, gSearchRect, "搜索...");
+        drawSearchBox(g, gSearchRect, i18n::tr("settings.search"));
         gHits.push_back(HitRegion{gSearchRect, "search"});
 
         int const tabY = gSearchRect.y + 17;
@@ -562,16 +572,16 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
             } else if (tabRect.contains(gMouseX, gMouseY)) {
                 g.fill(static_cast<float>(tabRect.x), static_cast<float>(tabRect.y), static_cast<float>(tabRect.x + tabRect.w), static_cast<float>(tabRect.y + tabRect.h), 0xFF1F2233u);
             }
-            g.drawString(std::string(kModTabs[static_cast<std::size_t>(i)]), tabRect.x + 7, tabRect.y + 2, selected ? 0xFFFFFFFFu : 0xFFC7C9D8u, false, 0.85f);
+            g.drawString(i18n::tr(kModTabs[static_cast<std::size_t>(i)]), tabRect.x + 7, tabRect.y + 2, selected ? 0xFFFFFFFFu : 0xFFC7C9D8u, false, 0.85f);
             gHits.push_back(HitRegion{tabRect, "tab:" + std::to_string(i)});
         }
         mainArea = Rect{sidebar.x + sidebar.w + 8, top, sw - (sidebar.x + sidebar.w + 8) - 8, sh - top - 28};
-        g.drawString(std::string(kModTabs[static_cast<std::size_t>(gTab)]), mainArea.x + 6, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
+        g.drawString(i18n::tr(kModTabs[static_cast<std::size_t>(gTab)]), mainArea.x + 6, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
     } else {
         mainArea = Rect{12, top, sw - 24, sh - top - 28};
-        g.drawString("插件设置", mainArea.x + 4, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
+        g.drawString(i18n::tr("settings.pluginsTitle"), mainArea.x + 4, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
         gSearchRect = Rect{mainArea.x + mainArea.w - 140, mainArea.y, 136, 13};
-        drawSearchBox(g, gSearchRect, "搜索...");
+        drawSearchBox(g, gSearchRect, i18n::tr("settings.search"));
         gHits.push_back(HitRegion{gSearchRect, "search"});
     }
 
@@ -607,7 +617,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     }
 
     if (rows.empty()) {
-        g.drawString("没有匹配的设置项", mainArea.x + 8, listY + 3, 0xFF9AA1C5u, false, 0.85f);
+        g.drawString(i18n::tr("settings.noMatches"), mainArea.x + 8, listY + 3, 0xFF9AA1C5u, false, 0.85f);
     }
 
     if (gMaxScroll > 0) {

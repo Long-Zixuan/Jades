@@ -6,6 +6,7 @@
 #include "ui/PixelIcons.h"
 
 #include "config/Settings.h"
+#include "i18n/Language.h"
 #include "ui/Theme.h"
 
 #include <algorithm>
@@ -351,7 +352,7 @@ void drawContainerCard(
         g.drawString(formattedNs, x + kContainerTextX, y + layout.namespaceY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
     }
     if (count == 0) {
-        g.drawString("空", x + kContainerGridX, y + kContainerGridY + 3, theme.textMuted, theme.shadow, 0.75f);
+        g.drawString(i18n::tr("hud.empty"), x + kContainerGridX, y + kContainerGridY + 3, theme.textMuted, theme.shadow, 0.75f);
     }
     for (int i = 0; i < count; ++i) {
         int const stackCount = static_cast<int>(target.containerEntries[static_cast<std::size_t>(i)].stack.mCount);
@@ -431,7 +432,7 @@ void renderJadesPreview(MinecraftUIRenderContext& context, ClientInstance& clien
     TargetInfo sample{};
     sample.kind         = TargetKind::Block;
     sample.typeId       = "minecraft:grass_block";
-    sample.name         = "草方块";
+    sample.name         = i18n::tr("preview.blockName");
     sample.modNamespace = "minecraft";
 
     sample.iconStack.reinit("minecraft:grass_block", 1, 0);
@@ -441,7 +442,7 @@ void renderJadesPreview(MinecraftUIRenderContext& context, ClientInstance& clien
     clearPickupAnimation(sample.iconStack);
     sample.hasItemIcon = !sample.iconStack.isNull() && static_cast<bool>(sample.iconStack.mItem);
 
-    sample.tool     = "锹";
+    sample.tool     = i18n::tr("preview.toolName");
     sample.toolIcon = ToolIcon::Shovel;
     sample.toolTier = 0;
     sample.toolStack.reinit("minecraft:wooden_shovel", 1, 0);

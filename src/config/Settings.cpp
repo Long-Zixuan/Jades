@@ -1,5 +1,7 @@
 #include "config/Settings.h"
 
+#include "i18n/Language.h"
+
 #include "ll/api/mod/NativeMod.h"
 
 #include <nlohmann/json.hpp>
@@ -196,10 +198,9 @@ std::vector<std::string> const& positionNames() {
 }
 
 std::string positionLabel(std::string const& id) {
-    if (id == "left") return "靠左";
-    if (id == "right") return "靠右";
-    if (id == "center") return "居中";
-    return "居中";
+    if (id == "left") return i18n::tr("position.left");
+    if (id == "right") return i18n::tr("position.right");
+    return i18n::tr("position.center");
 }
 
 } // namespace jades::config

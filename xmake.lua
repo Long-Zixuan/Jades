@@ -38,7 +38,7 @@ target("jades")
     if is_config("target_type", "server") then
         add_defines("JADES_SERVER=1")
         -- The dedicated server target contains no HUD, renderer, or client code.
-        remove_files("src/game/**.cpp", "src/render/**.cpp", "src/ui/**.cpp", "src/client/**.cpp", "src/config/**.cpp", "src/api/**.cpp")
+        remove_files("src/game/**.cpp", "src/render/**.cpp", "src/ui/**.cpp", "src/client/**.cpp", "src/config/**.cpp", "src/api/**.cpp", "src/i18n/**.cpp")
     else
         add_defines("JADES_CLIENT=1")
     end

@@ -7,6 +7,7 @@
 #if defined(JADES_CLIENT)
 #include "client/ContainerPreview.h"
 #include "config/Settings.h"
+#include "i18n/Language.h"
 #include "game/TargetInfo.h"
 #include "ui/JadesHud.h"
 #include "ui/SettingsScreen.h"
@@ -51,9 +52,9 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
             if (player != nullptr) {
                 g_hudVisible = !g_hudVisible;
                 if (g_hudVisible) {
-                    player->sendMessage("§b[jades] §f已显示信息提示。");
+                    player->sendMessage("§b[jades] §f" + i18n::tr("chat.shown"));
                 } else {
-                    player->sendMessage("§b[jades] §f已隐藏信息提示，再次按小键盘 1 可显示。");
+                    player->sendMessage("§b[jades] §f" + i18n::tr("chat.hidden"));
                 }
             }
         }
@@ -188,6 +189,7 @@ bool JadesMod::enable() {
     if (!g_mouseListener) {
         g_mouseListener = bus.emplaceListener<ll::event::input::MouseInputEvent>(&onMouseInput);
     }
+    i18n::initialize();
     config::loadSettings();
     ui::installSettingsScreen();
     g_hudVisible    = true;

@@ -2,6 +2,7 @@
 #include "game/ItemStackUtil.h"
 #include "client/ContainerPreview.h"
 #include "api/JadesProvider.h"
+#include "i18n/Language.h"
 #include "config/Settings.h"
 
 #include "ll/api/mod/NativeMod.h"
@@ -62,13 +63,13 @@ namespace jades {
 namespace {
 
 constexpr std::array<std::string_view, 7> kToolNames{
-    "镐",
-    "斧",
-    "锹",
-    "锄",
-    "剪刀",
-    "剑",
-    "锤",
+    "tool.pickaxe",
+    "tool.axe",
+    "tool.shovel",
+    "tool.hoe",
+    "tool.shears",
+    "tool.sword",
+    "tool.mace",
 };
 
 constexpr size_t toolIndex(ToolIcon icon) noexcept {
@@ -179,7 +180,7 @@ std::string humanizeIdentifier(std::string const& id) {
 std::string namespaceOf(std::string const& id) {
     auto const colon = id.find(':');
     if (colon == std::string::npos || colon == 0) {
-        return "未知";
+        return i18n::tr("common.unknown");
     }
     return id.substr(0, colon);
 }
@@ -355,7 +356,7 @@ float probeDestroySpeed(Block const& block, std::string_view itemId) {
 }
 
 struct ToolRequirement {
-    std::string label      = "任意工具";
+    std::string label;
     ToolIcon    icon       = ToolIcon::None;
     bool        canHarvest = true;
     int         tier       = 0;
@@ -437,8 +438,8 @@ ToolRequirement toolRequirementOf(Block const& block, ItemStack const* heldItem)
     }
 
     std::string label = bestIcon != ToolIcon::None
-                          ? std::string(kToolNames[toolIndex(bestIcon)])
-                          : std::string("任意工具");
+                          ? i18n::tr(kToolNames[toolIndex(bestIcon)])
+                          : i18n::tr("tool.any");
     return {std::move(label), bestIcon, canHarvest, tierFloor};
 }
 
@@ -576,10 +577,10 @@ std::string effectDisplayName(std::uint32_t effectId) {
     try {
         name = cleanText(MobEffect::getNameById(effectId));
     } catch (...) {
-        return "效果 #" + std::to_string(effectId);
+        return i18n::format("effect.unknown", {std::to_string(effectId)});
     }
     if (name.empty()) {
-        return "效果 #" + std::to_string(effectId);
+        return i18n::format("effect.unknown", {std::to_string(effectId)});
     }
     if (looksLikeTranslationKey(name)) {
         std::string translated = translateGameKey(name);
@@ -673,7 +674,7 @@ void appendEntityExtras(TargetInfo& info, Actor& actor) {
                 }
                 if (!name.empty()) {
                     info.ownerName = name;
-                    info.extraLines.push_back(InfoLine{"主人: " + name});
+                    info.extraLines.push_back(InfoLine{i18n::format("hud.owner", {name})});
                 }
             } else if (Mob* owner = actor.getOwner()) {
                 std::string name = cleanText(owner->getNameTag());
@@ -682,21 +683,21 @@ void appendEntityExtras(TargetInfo& info, Actor& actor) {
                 }
                 if (!name.empty()) {
                     info.ownerName = name;
-                    info.extraLines.push_back(InfoLine{"主人: " + name});
+                    info.extraLines.push_back(InfoLine{i18n::format("hud.owner", {name})});
                 }
             }
             if (info.ownerName.empty()) {
-                info.extraLines.push_back(InfoLine{"已驯服"});
+                info.extraLines.push_back(InfoLine{i18n::tr("hud.tamed")});
             }
             if (actor.isSitting()) {
-                info.extraLines.push_back(InfoLine{"状态: 坐下"});
+                info.extraLines.push_back(InfoLine{i18n::tr("hud.sitting")});
             }
         }
         if (actor.isBaby()) {
-            info.extraLines.push_back(InfoLine{"幼年"});
+            info.extraLines.push_back(InfoLine{i18n::tr("hud.baby")});
         }
         if (actor.isLeashed()) {
-            info.extraLines.push_back(InfoLine{"被拴住"});
+            info.extraLines.push_back(InfoLine{i18n::tr("hud.leashed")});
         }
     } catch (...) {
     }
@@ -720,7 +721,7 @@ void appendEntityExtras(TargetInfo& info, Actor& actor) {
                 }
             }
             if (pieces > 0) {
-                info.extraLines.push_back(InfoLine{"护甲: " + std::to_string(pieces) + " 件"});
+                info.extraLines.push_back(InfoLine{i18n::format("hud.armorPieces", {std::to_string(pieces)})});
             }
         }
         if (cfg.showEffects && actor.hasAnyEffects()) {
@@ -737,7 +738,7 @@ void appendEntityExtras(TargetInfo& info, Actor& actor) {
                 ++shown;
             }
             if (effects.size() > static_cast<std::size_t>(shown)) {
-                info.extraLines.push_back(InfoLine{"还有 " + std::to_string(effects.size() - shown) + " 种效果"});
+                info.extraLines.push_back(InfoLine{i18n::format("hud.moreEffects", {std::to_string(effects.size() - shown)})});
             }
         }
     } catch (...) {
@@ -746,29 +747,30 @@ void appendEntityExtras(TargetInfo& info, Actor& actor) {
     try {
         if (cfg.showVillager && (info.typeId == "minecraft:villager" || info.typeId == "minecraft:villager_v2")) {
             static constexpr std::array<std::string_view, 15> kProfessions{
-                "无业", "农民", "图书管理员", "盔甲匠", "牧师", "武器匠", "工具匠",
-                "屠夫", "制图师", "渔夫", "牧羊人", "制箭师", "皮革匠", "石匠", "傻子",
+                "profession.0", "profession.1", "profession.2", "profession.3", "profession.4",
+                "profession.5", "profession.6", "profession.7", "profession.8", "profession.9",
+                "profession.10", "profession.11", "profession.12", "profession.13", "profession.14",
             };
             int const variant = actor.getVariant();
             std::string profession = (variant >= 0 && variant < static_cast<int>(kProfessions.size()))
-                                       ? std::string(kProfessions[static_cast<size_t>(variant)])
-                                       : "未知";
-            info.extraLines.push_back(InfoLine{"村民职业: " + profession});
+                                       ? i18n::tr(kProfessions[static_cast<size_t>(variant)])
+                                       : i18n::tr("profession.unknown");
+            info.extraLines.push_back(InfoLine{i18n::format("hud.villagerProfession", {profession})});
         }
         if (cfg.showHorse
             && (info.typeId.find("horse") != std::string::npos || info.typeId.find("donkey") != std::string::npos
                 || info.typeId.find("mule") != std::string::npos || info.typeId.find("llama") != std::string::npos)) {
             auto speedRef = actor.getAttribute(SharedAttributes::MOVEMENT_SPEED());
             if (auto const* speed = speedRef.mPtr) {
-                char buf[48]{};
-                std::snprintf(buf, sizeof(buf), "移动速度: %.2f", static_cast<float>(speed->mCurrentValue));
-                info.extraLines.push_back(InfoLine{buf});
+                char buf[32]{};
+                std::snprintf(buf, sizeof(buf), "%.2f", static_cast<float>(speed->mCurrentValue));
+                info.extraLines.push_back(InfoLine{i18n::format("hud.movementSpeed", {buf})});
             }
             auto jumpRef = actor.getAttribute(SharedAttributes::JUMP_STRENGTH());
             if (auto const* jump = jumpRef.mPtr) {
-                char buf[48]{};
-                std::snprintf(buf, sizeof(buf), "跳跃力度: %.2f", static_cast<float>(jump->mCurrentValue));
-                info.extraLines.push_back(InfoLine{buf});
+                char buf[32]{};
+                std::snprintf(buf, sizeof(buf), "%.2f", static_cast<float>(jump->mCurrentValue));
+                info.extraLines.push_back(InfoLine{i18n::format("hud.jumpStrength", {buf})});
             }
         }
     } catch (...) {
@@ -776,15 +778,16 @@ void appendEntityExtras(TargetInfo& info, Actor& actor) {
 }
 
 
-std::string_view noteInstrumentName(SharedTypes::v1_26_20::NoteBlockInstrument instrument) {
-    static constexpr std::array<std::string_view, 27> kNames{
-        "竖琴", "底鼓", "军鼓", "踩镲", "贝斯", "长笛", "钟", "吉他", "风铃",
-        "木琴", "铁木琴", "牛铃", "迪吉里杜管", "Bit", "班卓琴", "Pling", "小号",
-        "生锈小号", "风化小号", "氧化小号", "僵尸", "骷髅", "苦力怕", "末影龙",
-        "凋灵骷髅", "猪灵", "无",
+std::string noteInstrumentName(SharedTypes::v1_26_20::NoteBlockInstrument instrument) {
+    static constexpr std::array<std::string_view, 27> kKeys{
+        "instrument.0", "instrument.1", "instrument.2", "instrument.3", "instrument.4", "instrument.5",
+        "instrument.6", "instrument.7", "instrument.8", "instrument.9", "instrument.10", "instrument.11",
+        "instrument.12", "instrument.13", "instrument.14", "instrument.15", "instrument.16", "instrument.17",
+        "instrument.18", "instrument.19", "instrument.20", "instrument.21", "instrument.22", "instrument.23",
+        "instrument.24", "instrument.25", "instrument.26",
     };
     auto const index = static_cast<std::size_t>(instrument);
-    return index < kNames.size() ? kNames[index] : "无";
+    return i18n::tr(index < kKeys.size() ? kKeys[index] : kKeys.back());
 }
 
 void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& pos, Block const& block) {
@@ -794,19 +797,19 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
     try {
         if (cfg.showRedstone) {
             if (auto signal = block.getState<int>(VanillaStates::RedstoneSignal()); signal && *signal > 0) {
-                info.extraLines.push_back(InfoLine{"红石信号: " + std::to_string(*signal)});
+                info.extraLines.push_back(InfoLine{i18n::format("hud.redstoneSignal", {std::to_string(*signal)})});
             }
             if (auto open = block.getState<bool>(VanillaStates::OpenBit())) {
-                info.extraLines.push_back(InfoLine{std::string("开启: ") + (*open ? "是" : "否")});
+                info.extraLines.push_back(InfoLine{i18n::format("hud.openState", {i18n::tr(*open ? "hud.yes" : "hud.no")})});
             }
             if (auto delay = block.getState<int>(VanillaStates::RepeaterDelay())) {
-                info.extraLines.push_back(InfoLine{"延迟: " + std::to_string(*delay) + " 刻"});
+                info.extraLines.push_back(InfoLine{i18n::format("hud.repeaterDelay", {std::to_string(*delay)})});
             }
         }
         if (cfg.showBeehive && (id.find("beehive") != std::string::npos || id.find("bee_nest") != std::string::npos)) {
             int honey = 0;
             if (auto level = block.getState<int>(VanillaStates::BeehiveHoneyLevel())) honey = *level;
-            info.extraLines.push_back(InfoLine{"蜂蜜等级: " + std::to_string(honey) + " / 5"});
+            info.extraLines.push_back(InfoLine{i18n::format("hud.honeyLevel", {std::to_string(honey)})});
         }
     } catch (...) {
     }
@@ -823,26 +826,26 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             int const fuel = stand->mFuelAmount;
             if (brewTime > 0) {
                 int const pct = std::clamp((400 - std::clamp(brewTime, 0, 400)) * 100 / 400, 0, 100);
-                info.extraLines.push_back(InfoLine{"酿造进度: " + std::to_string(pct) + "%"});
+                info.extraLines.push_back(InfoLine{i18n::format("hud.brewingProgress", {std::to_string(pct)})});
             } else {
-                info.extraLines.push_back(InfoLine{"酿造进度: 空闲"});
+                info.extraLines.push_back(InfoLine{i18n::tr("hud.brewingIdle")});
             }
-            if (fuel > 0) info.extraLines.push_back(InfoLine{"燃料: " + std::to_string(fuel)});
+            if (fuel > 0) info.extraLines.push_back(InfoLine{i18n::format("hud.fuel", {std::to_string(fuel)})});
             break;
         }
         case BlockActorType::Beehive: {
             if (!cfg.showBeehive) break;
             auto* hive = static_cast<BeehiveBlockActor*>(rawActor);
-            info.extraLines.push_back(InfoLine{"蜜蜂: " + std::to_string(hive->mOccupants.get().size())});
+            info.extraLines.push_back(InfoLine{i18n::format("hud.bees", {std::to_string(hive->mOccupants.get().size())})});
             break;
         }
         case BlockActorType::Music: {
             if (!cfg.showNoteBlock) break;
             auto* note = static_cast<NoteBlockActor*>(rawActor);
             int const value = static_cast<int>(note->mNote);
-            std::string line = "音符: " + std::to_string(value) + " / 24";
+            std::string line = i18n::format("hud.note", {std::to_string(value)});
             if (auto instrument = NoteBlockActor::getInstrument(region, pos)) {
-                line += " · " + std::string(noteInstrumentName(*instrument));
+                line += " · " + noteInstrumentName(*instrument);
             }
             info.extraLines.push_back(InfoLine{std::move(line)});
             break;
@@ -853,7 +856,7 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             ItemStack const& record = jukebox->mRecord.get();
             if (!record.isNull() && record.mItem) {
                 InfoLine line{};
-                line.text = "正在播放: " + getMusicDiscTitle(record, region);
+                line.text = i18n::format("hud.nowPlaying", {getMusicDiscTitle(record, region)});
                 line.icon = record;
                 clearPickupAnimation(line.icon);
                 line.hasIcon = true;
@@ -867,16 +870,17 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             ItemStack const& book = lectern->mBook.get();
             if (!book.isNull() && book.mItem) {
                 InfoLine line{};
-                line.text = "书: " + cleanText(book.getHoverName());
+                line.text = i18n::format("hud.book", {cleanText(book.getHoverName())});
                 line.icon = book;
                 clearPickupAnimation(line.icon);
                 line.hasIcon = true;
                 info.extraLines.push_back(std::move(line));
                 int const total = lectern->mTotalPages;
                 if (total > 0) {
-                    info.extraLines.push_back(InfoLine{
-                        "页: " + std::to_string(std::clamp(lectern->mPage + 1, 1, total)) + " / " + std::to_string(total)
-                    });
+                    info.extraLines.push_back(InfoLine{i18n::format(
+                        "hud.page",
+                        {std::to_string(std::clamp(lectern->mPage + 1, 1, total)), std::to_string(total)}
+                    )});
                 }
             }
             break;
@@ -889,7 +893,7 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
                 std::string entityId = base->mActorDefId.get().mFullName.get();
                 if (entityId.empty()) entityId = base->mActorDefId.get().mIdentifier.get();
                 if (!entityId.empty()) {
-                    info.extraLines.push_back(InfoLine{"刷怪笼: " + humanizeIdentifier(entityId)});
+                    info.extraLines.push_back(InfoLine{i18n::format("hud.spawner", {humanizeIdentifier(entityId)})});
                 }
             }
             break;
@@ -903,7 +907,7 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
                 std::string const name = cleanText(instance.getHoverName());
                 int const count = static_cast<int>(instance.mCount);
                 InfoLine line{};
-                line.text = "展示: " + (name.empty() ? humanizeIdentifier(instance.getTypeName()) : name);
+                line.text = i18n::format("hud.itemFrame", {name.empty() ? humanizeIdentifier(instance.getTypeName()) : name});
                 if (count > 1) line.text += " x" + std::to_string(count);
                 ItemStack icon{};
                 icon.reinit(instance.getTypeName(), 1, instance.getAuxValue());
@@ -919,7 +923,7 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
         case BlockActorType::Comparator: {
             if (!cfg.showRedstone) break;
             auto* comparator = static_cast<ComparatorBlockActor*>(rawActor);
-            info.extraLines.push_back(InfoLine{"比较器输出: " + std::to_string(comparator->mOutput)});
+            info.extraLines.push_back(InfoLine{i18n::format("hud.comparatorOutput", {std::to_string(comparator->mOutput)})});
             break;
         }
         default:
