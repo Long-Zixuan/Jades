@@ -93,7 +93,7 @@
   "hud.itemFrame": "展示: {}",
   "hud.comparatorOutput": "比较器输出: {}",
   "chat.shown": "已显示信息提示。",
-  "chat.hidden": "已隐藏信息提示，再次按小键盘 1 可显示。",
+  "chat.hidden": "已隐藏信息提示，再次按 {} 可显示。",
   "profession.0": "无业",
   "profession.1": "农民",
   "profession.2": "渔夫",
@@ -145,5 +145,7 @@
   "chat.recipeNotFound": "JEI 中没有找到该物品的合成表。",
   "row.animateSize": "界面大小过渡动画",
   "row.keyRecipe": "打开 JEI 合成表",
-  "key.numpad3": "小键盘 3"
+  "key.numpad3": "小键盘 3",
+  "key.numpad": "小键盘 {}",
+  "key.unknown": "按键 {}"
 }

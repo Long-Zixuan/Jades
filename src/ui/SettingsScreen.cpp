@@ -5,6 +5,7 @@
 #include "i18n/Language.h"
 #include "render/HudGraphics.h"
 #include "ui/JadesHud.h"
+#include "ui/KeyNames.h"
 #include "ui/Theme.h"
 
 #include "ll/api/event/EventBus.h"
@@ -55,7 +56,7 @@ struct HitRegion {
 
 enum class Page { Home, ModSettings, PluginSettings };
 
-enum class RowKind { Toggle, Cycle, Info, Action, Header };
+enum class RowKind { Toggle, Cycle, Info, Action, Header, Keybind };
 
 struct UiRow {
     std::string key;
@@ -64,6 +65,9 @@ struct UiRow {
     std::string value;
     bool        on    = false;
 };
+
+/// Action name of the keybinding currently waiting for a key press, or empty.
+std::string gBindingAction;
 
 constexpr std::array<std::string_view, 4> kModTabs{"tab.general", "tab.appearance", "tab.keybinds", "tab.danger"};
 
@@ -104,6 +108,17 @@ UiRow cycleRow(std::string key, std::string label, std::string value) {
 UiRow infoRow(std::string key, std::string label, std::string value) {
     return UiRow{std::move(key), std::move(label), RowKind::Info, std::move(value), false};
 }
+UiRow keybindRow(std::string key, std::string label, std::string value) {
+    return UiRow{std::move(key), std::move(label), RowKind::Keybind, std::move(value), false};
+}
+
+int* bindingField(std::string_view action) {
+    auto& cfg = config::settings();
+    if (action == "openSettings") return &cfg.keyOpenSettings;
+    if (action == "toggleHud") return &cfg.keyToggleHud;
+    if (action == "openRecipes") return &cfg.keyOpenRecipes;
+    return nullptr;
+}
 UiRow actionRow(std::string key, std::string label, std::string value) {
     return UiRow{std::move(key), std::move(label), RowKind::Action, std::move(value), false};
 }
@@ -129,9 +144,9 @@ std::vector<UiRow> buildModRows(int tab) {
         break;
     }
     case 2:
-        rows.push_back(infoRow("info:numpad0", i18n::tr("row.keyOpen"), i18n::tr("key.numpad0")));
-        rows.push_back(infoRow("info:numpad1", i18n::tr("row.keyToggle"), i18n::tr("key.numpad1")));
-        rows.push_back(infoRow("info:numpad3", i18n::tr("row.keyRecipe"), i18n::tr("key.numpad3")));
+        rows.push_back(keybindRow("keybind:openSettings", i18n::tr("row.keyOpen"), keyDisplayName(cfg.keyOpenSettings)));
+        rows.push_back(keybindRow("keybind:toggleHud", i18n::tr("row.keyToggle"), keyDisplayName(cfg.keyToggleHud)));
+        rows.push_back(keybindRow("keybind:openRecipes", i18n::tr("row.keyRecipe"), keyDisplayName(cfg.keyOpenRecipes)));
         break;
     default:
         rows.push_back(actionRow("action:reset", i18n::tr("row.resetProfile"), i18n::tr("action.reset")));
@@ -176,6 +191,10 @@ void applyRow(std::string_view key) {
     auto& cfg = config::settings();
     if (key.starts_with("provider:")) {
         try { api::toggleProvider(std::stoull(std::string(key.substr(9)))); } catch (...) {}
+        return;
+    }
+    if (key.starts_with("keybind:")) {
+        if (bindingField(key.substr(8)) != nullptr) gBindingAction = std::string(key.substr(8));
         return;
     }
     if (key == "showBlocks") cfg.showBlocks = !cfg.showBlocks;
@@ -234,7 +253,7 @@ void drawFilledFrame(render::HudGraphics& g, Rect const& r, uint32_t background,
 }
 
 /// Java-style grey stone button with bevel highlight and shadow.
-void drawStoneButton(render::HudGraphics& g, Rect const& r, std::string const& text, bool hovered, float scale = 1.0f, uint32_t textColor = 0xFFFFFFFFu) {
+void drawStoneButton(render::HudGraphics& g, Rect const& r, std::string const& text, bool hovered, float scale = 1.0f, uint32_t textColor = 0xFFFFFFFFu, bool italic = false) {
     uint32_t const base = hovered ? 0xFF85858Cu : 0xFF6D6D72u;
     g.fill(static_cast<float>(r.x + 1), static_cast<float>(r.y + 1), static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y + r.h - 1), 0xFF000000u);
     g.fill(static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), base);
@@ -244,7 +263,8 @@ void drawStoneButton(render::HudGraphics& g, Rect const& r, std::string const& t
     g.fill(static_cast<float>(r.x + r.w - 2), static_cast<float>(r.y + 1), static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y + r.h - 1), 0xFF4B4B50u);
     int const textW = g.stringWidth(text, scale);
     int const lineH = static_cast<int>(std::ceil(10.0f * scale));
-    g.drawString(text, r.x + (r.w - textW) / 2, r.y + (r.h - lineH) / 2 + 1, textColor, true, scale);
+    std::string const shownText = italic ? std::string("§o") + text : text;
+    g.drawString(shownText, r.x + (r.w - textW) / 2, r.y + (r.h - lineH) / 2 + 1, textColor, true, scale);
 }
 
 void drawSidebarFrame(render::HudGraphics& g, Rect const& r) {
@@ -267,6 +287,7 @@ void clearSettingsState() {
     gPage          = Page::Home;
     gTab           = 0;
     gSearchFocused = false;
+    gBindingAction.clear();
     gSearch.clear();
     gScroll    = 0;
     gMaxScroll = 0;
@@ -278,6 +299,7 @@ void openSettings(ClientInstance& client) {
     gPage          = Page::Home;
     gTab           = 0;
     gSearchFocused = false;
+    gBindingAction.clear();
     gSearch.clear();
     gScroll    = 0;
     gMaxScroll = 0;
@@ -292,6 +314,7 @@ void closeSettings(ClientInstance& client) {
 void goHome() {
     gPage          = Page::Home;
     gSearchFocused = false;
+    gBindingAction.clear();
     gSearch.clear();
     gScroll    = 0;
     gMaxScroll = 0;
@@ -349,6 +372,19 @@ void performAction(std::string const& action, ClientInstance& client) {
 }
 
 void onLeftDown(ClientInstance& client, float x, float y) {
+    if (!gBindingAction.empty()) {
+        bool onActiveBinding = false;
+        for (auto const& hit : gHits) {
+            if (hit.rect.contains(x, y) && hit.action == "row:keybind:" + gBindingAction) {
+                onActiveBinding = true;
+                break;
+            }
+        }
+        if (onActiveBinding) return;
+        // Clicking any other control or button leaves binding mode first. The
+        // clicked control then still performs its normal action below.
+        gBindingAction.clear();
+    }
     if (gPage != Page::Home && gSearchRect.contains(x, y)) {
         gSearchFocused = true;
         return;
@@ -413,7 +449,8 @@ void uninstallSettingsScreen() {
 bool handleSettingsKeyInput(ll::event::input::KeyInputEvent& event) {
     auto client = ll::service::getClientInstance();
     if (!gOpen) {
-        if (!event.isDown() || event.keyCode() != Keyboard::Numpad0 || event.controller().mTextboxIsFocused) {
+        if (!event.isDown() || event.keyCode() != config::settingsConst().keyOpenSettings
+            || event.controller().mTextboxIsFocused) {
             return false;
         }
         if (!client || !client->isInWorldAndNotShowingAnyMenuScreens()) return false;
@@ -423,8 +460,23 @@ bool handleSettingsKeyInput(ll::event::input::KeyInputEvent& event) {
     }
 
     int const key = event.keyCode();
+    if (!gBindingAction.empty()) {
+        event.cancel();
+        if (event.isDown()) {
+            if (key == Keyboard::Escape) {
+                gBindingAction.clear();
+            } else if (key > 0 && key < Keyboard::Count) {
+                if (auto* field = bindingField(gBindingAction)) {
+                    *field = key;
+                    config::saveSettings();
+                }
+                gBindingAction.clear();
+            }
+        }
+        return true;
+    }
     if (event.isDown()) {
-        if (key == Keyboard::Numpad0) {
+        if (key == config::settingsConst().keyOpenSettings) {
             event.cancel();
             if (client) closeSettings(*client);
             return true;
@@ -614,8 +666,9 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         bool const hovered = ctrl.contains(gMouseX, gMouseY);
         uint32_t textColor = 0xFFFFFFFFu;
         std::string text = row.value;
+        bool const bindingHere = row.kind == RowKind::Keybind && row.key == "keybind:" + gBindingAction;
         if (row.kind == RowKind::Toggle) textColor = row.on ? 0xFF8CFFA3u : 0xFFFF8E8Eu;
-        drawStoneButton(g, ctrl, text, hovered, 0.8f, textColor);
+        drawStoneButton(g, ctrl, text, hovered, 0.8f, textColor, bindingHere);
         gHits.push_back(HitRegion{ctrl, "row:" + row.key});
     }
 

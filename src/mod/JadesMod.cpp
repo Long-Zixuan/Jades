@@ -11,6 +11,7 @@
 #include "game/TargetInfo.h"
 #include "jei/JeiIntegration.h"
 #include "ui/JadesHud.h"
+#include "ui/KeyNames.h"
 #include "ui/SettingsScreen.h"
 
 #include "ll/api/event/EventBus.h"
@@ -93,7 +94,10 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
                 if (g_hudVisible) {
                     player->sendMessage("§b[jades] §f" + i18n::tr("chat.shown"));
                 } else {
-                    player->sendMessage("§b[jades] §f" + i18n::tr("chat.hidden"));
+                    player->sendMessage(
+                        "§b[jades] §f"
+                        + i18n::format("chat.hidden", {ui::keyDisplayName(config::settingsConst().keyToggleHud)})
+                    );
                 }
             }
         }
@@ -157,8 +161,8 @@ void onKeyInput(ll::event::input::KeyInputEvent& event) {
     if (ui::handleSettingsKeyInput(event)) {
         return;
     }
-    if (event.keyCode() == Keyboard::Numpad1) {
-        // React to the Down edge only. Holding NumPad1 generates Down repeats that
+    if (event.keyCode() == config::settingsConst().keyToggleHud) {
+        // React to the Down edge only. Holding the toggle key generates Down repeats that
         // must not flicker the HUD; the Up event rearms the toggle.
         bool const down = event.isDown();
         if (down == g_toggleKeyHeld) {
@@ -173,7 +177,7 @@ void onKeyInput(ll::event::input::KeyInputEvent& event) {
         return;
     }
 
-    if (event.keyCode() != Keyboard::Numpad3) {
+    if (event.keyCode() != config::settingsConst().keyOpenRecipes) {
         return;
     }
     bool const down = event.isDown();

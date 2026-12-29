@@ -93,7 +93,7 @@
   "hud.itemFrame": "Displayed: {}",
   "hud.comparatorOutput": "Comparator output: {}",
   "chat.shown": "HUD shown.",
-  "chat.hidden": "HUD hidden. Press NumPad 1 again to show it.",
+  "chat.hidden": "HUD hidden. Press {} again to show it.",
   "profession.0": "Unemployed",
   "profession.1": "Farmer",
   "profession.2": "Fisherman",
@@ -145,5 +145,7 @@
   "chat.recipeNotFound": "JEI has no recipes for this item.",
   "row.animateSize": "UI size transition animation",
   "row.keyRecipe": "Open JEI recipes",
-  "key.numpad3": "Numpad 3"
+  "key.numpad3": "Numpad 3",
+  "key.numpad": "Numpad {}",
+  "key.unknown": "Key {}"
 }

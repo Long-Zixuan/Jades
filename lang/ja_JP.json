@@ -93,7 +93,7 @@
   "hud.itemFrame": "展示: {}",
   "hud.comparatorOutput": "コンパレーター出力: {}",
   "chat.shown": "HUD を表示しました。",
-  "chat.hidden": "HUD を非表示にしました。もう一度テンキー 1 を押すと表示します。",
+  "chat.hidden": "HUD を非表示にしました。もう一度 {} を押すと表示します。",
   "common.unknown": "不明",
   "profession.0": "失業者",
   "profession.1": "農民",
@@ -145,5 +145,7 @@
   "chat.recipeNotFound": "このアイテムのレシピは JEI に見つかりませんでした。",
   "row.animateSize": "UI サイズの推移アニメーション",
   "row.keyRecipe": "JEI のレシピを開く",
-  "key.numpad3": "テンキー 3"
+  "key.numpad3": "テンキー 3",
+  "key.numpad": "テンキー {}",
+  "key.unknown": "キー {}"
 }

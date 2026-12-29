@@ -4,6 +4,8 @@
 
 #include "ll/api/mod/NativeMod.h"
 
+#include "mc/deps/input/Keyboard.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -92,6 +94,9 @@ nlohmann::json toJson(Settings const& s) {
     j["position"]            = s.position;
     j["scale"]               = s.scale;
     j["opacity"]             = s.opacity;
+    j["keyOpenSettings"]    = s.keyOpenSettings;
+    j["keyToggleHud"]       = s.keyToggleHud;
+    j["keyOpenRecipes"]     = s.keyOpenRecipes;
     return j;
 }
 
@@ -126,11 +131,18 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "position", next.position);
     readValue(j, "scale", next.scale);
     readValue(j, "opacity", next.opacity);
+    readValue(j, "keyOpenSettings", next.keyOpenSettings);
+    readValue(j, "keyToggleHud", next.keyToggleHud);
+    readValue(j, "keyOpenRecipes", next.keyOpenRecipes);
     next.profile = std::clamp(next.profile, 0, 3);
     if (next.position == "top" || next.position == "bottom") next.position = "center";
     if (next.position != "left" && next.position != "right" && next.position != "center") next.position = "center";
     next.scale   = std::clamp(next.scale, 0.55f, 1.6f);
     next.opacity = std::clamp(next.opacity, 0.2f, 1.0f);
+    auto validKey = [](int key) { return key > 0 && key < Keyboard::Count && key != Keyboard::Escape; };
+    if (!validKey(next.keyOpenSettings)) next.keyOpenSettings = 96;
+    if (!validKey(next.keyToggleHud)) next.keyToggleHud = 97;
+    if (!validKey(next.keyOpenRecipes)) next.keyOpenRecipes = 99;
     s            = next;
     return true;
 }
