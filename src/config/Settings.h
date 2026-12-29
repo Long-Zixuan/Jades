@@ -26,6 +26,7 @@ struct Settings {
     bool showItemFrame     = true;
     bool showVillager      = true;
     bool showHorse         = true;
+    bool animateSize       = true;
     bool enableFluids      = true;
 
     std::string theme    = "dark";

@@ -142,5 +142,6 @@
   "chat.recipeJeiMissing": "JEI-Bedrock が見つからないため、レシピを開けません。",
   "chat.recipeUnsupported": "この JEI-Bedrock のバージョンは未対応のため、レシピを開けません。",
   "chat.recipeNotReady": "JEI の準備ができていないため、レシピを開けません。",
-  "chat.recipeNotFound": "このアイテムのレシピは JEI に見つかりませんでした。"
+  "chat.recipeNotFound": "このアイテムのレシピは JEI に見つかりませんでした。",
+  "row.animateSize": "UI サイズの推移アニメーション"
 }

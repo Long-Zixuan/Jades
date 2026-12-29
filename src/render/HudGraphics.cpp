@@ -76,6 +76,23 @@ void HudGraphics::flush() {
 
 void HudGraphics::setAlpha(float alpha) { mAlpha = std::clamp(alpha, 0.0f, 1.0f); }
 
+void HudGraphics::pushClip(int x, int y, int w, int h) {
+    flush();
+    mContext.saveCurrentClippingRectangle();
+    RectangleArea const rect{
+        static_cast<float>(x),
+        static_cast<float>(x + std::max(1, w)),
+        static_cast<float>(y),
+        static_cast<float>(y + std::max(1, h)),
+    };
+    mContext.setClippingRectangle(rect);
+}
+
+void HudGraphics::popClip() {
+    flush();
+    mContext.restoreSavedClippingRectangle();
+}
+
 void HudGraphics::fill(float x0, float y0, float x1, float y1, uint32_t argb) {
     if (x1 <= x0 || y1 <= y0) {
         return;

@@ -46,6 +46,11 @@ public:
     /// Multiplies the alpha of all subsequent fills, text and item icons.
     void setAlpha(float alpha);
 
+    /// Saves the current UI clipping rectangle and intersects it with this
+    /// logical GUI rectangle. Call popClip() to restore the saved rectangle.
+    void pushClip(int x, int y, int w, int h);
+    void popClip();
+
     void flush();
 
 private:

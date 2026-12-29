@@ -125,6 +125,7 @@ std::vector<UiRow> buildModRows(int tab) {
         rows.push_back(cycleRow("position", i18n::tr("row.position"), config::positionLabel(cfg.position)));
         int const opacityPct = static_cast<int>(cfg.opacity * 100.0f + 0.5f);
         rows.push_back(cycleRow("opacity", i18n::tr("row.opacity"), std::to_string(opacityPct) + "%"));
+        rows.push_back(toggleRow("animateSize", i18n::tr("row.animateSize"), cfg.animateSize));
         break;
     }
     case 2:
@@ -195,6 +196,7 @@ void applyRow(std::string_view key) {
     else if (key == "showItemFrame") cfg.showItemFrame = !cfg.showItemFrame;
     else if (key == "showVillager") cfg.showVillager = !cfg.showVillager;
     else if (key == "showHorse") cfg.showHorse = !cfg.showHorse;
+    else if (key == "animateSize") cfg.animateSize = !cfg.animateSize;
     else if (key == "theme") cfg.theme = std::string(nextThemeId(cfg.theme));
     else if (key == "opacity") {
         static constexpr int kSteps[] = {100, 90, 80, 70, 60, 50, 40, 30, 20};

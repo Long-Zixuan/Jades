@@ -86,6 +86,7 @@ nlohmann::json toJson(Settings const& s) {
     j["showItemFrame"]       = s.showItemFrame;
     j["showVillager"]        = s.showVillager;
     j["showHorse"]           = s.showHorse;
+    j["animateSize"]         = s.animateSize;
     j["enableFluids"]        = s.enableFluids;
     j["theme"]               = s.theme;
     j["position"]            = s.position;
@@ -119,6 +120,7 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "showItemFrame", next.showItemFrame);
     readValue(j, "showVillager", next.showVillager);
     readValue(j, "showHorse", next.showHorse);
+    readValue(j, "animateSize", next.animateSize);
     readValue(j, "enableFluids", next.enableFluids);
     readValue(j, "theme", next.theme);
     readValue(j, "position", next.position);

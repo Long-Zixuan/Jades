@@ -142,5 +142,6 @@
   "chat.recipeJeiMissing": "找不到 JEI-Bedrock，無法開啟合成表。",
   "chat.recipeUnsupported": "目前的 JEI-Bedrock 版本不受支援，無法開啟合成表。",
   "chat.recipeNotReady": "JEI 尚未就緒，無法開啟合成表。",
-  "chat.recipeNotFound": "JEI 中找不到該物品的合成表。"
+  "chat.recipeNotFound": "JEI 中找不到該物品的合成表。",
+  "row.animateSize": "介面大小過渡動畫"
 }

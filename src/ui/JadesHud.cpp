@@ -10,6 +10,7 @@
 #include "ui/Theme.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -66,6 +67,22 @@ constexpr float kToolRightMargin   = 3.0f;
 constexpr float kToolY             = 2.75f;
 constexpr float kCrossDX           = 8.0f;
 constexpr float kCrossDY           = 6.0f;
+
+constexpr float kSizeAnimationSeconds = 0.18f;
+
+struct SizeAnimationState {
+    bool                               initialized = false;
+    float                              fromW       = 0.0f;
+    float                              fromH       = 0.0f;
+    float                              toW         = 0.0f;
+    float                              toH         = 0.0f;
+    float                              currentW    = 0.0f;
+    float                              currentH    = 0.0f;
+    std::chrono::steady_clock::time_point start{};
+    std::chrono::steady_clock::time_point lastSeen{};
+};
+
+SizeAnimationState gSizeAnimation;
 
 std::string displayNamespace(std::string value) {
     if (!value.empty() && value.front() >= 'a' && value.front() <= 'z') {
@@ -370,7 +387,12 @@ void drawContainerCard(
 
 } // namespace
 
-void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, TargetInfo const& target) {
+void renderJadesHud(
+    MinecraftUIRenderContext& context,
+    ClientInstance&           client,
+    TargetInfo const&         target,
+    bool                      animate
+) {
     if (!target.valid()) {
         return;
     }
@@ -390,15 +412,59 @@ void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, T
     bool const useContainer = isBlock && cfg.showContainer && target.hasContainer && screenW >= 220;
     int const extraH = extraLinesHeight(target);
     ContainerLayout container;
+    int desiredW = 0;
+    int desiredH = 0;
     if (useContainer) {
         container = containerLayout(g, target);
+        desiredW  = container.width;
+        desiredH  = container.height + extraH;
+    } else if (isBlock) {
+        desiredW = blockCardWidth(g, target);
+        desiredH = kBlockHeight + extraH;
+    } else {
+        desiredW = entityCardWidth(g, target);
+        desiredH = kEntityHeight + extraH;
     }
 
-    int h = isBlock ? kBlockHeight : kEntityHeight;
-    if (useContainer) {
-        h = container.height;
+    int drawW = desiredW;
+    int drawH = desiredH;
+    bool clipped = false;
+    if (animate && cfg.animateSize) {
+        auto const now = std::chrono::steady_clock::now();
+        bool const stale = !gSizeAnimation.initialized
+                        || std::chrono::duration_cast<std::chrono::milliseconds>(
+                               now - gSizeAnimation.lastSeen
+                           ).count() > 400;
+        if (stale) {
+            gSizeAnimation.initialized = true;
+            gSizeAnimation.fromW       = static_cast<float>(desiredW);
+            gSizeAnimation.fromH       = static_cast<float>(desiredH);
+            gSizeAnimation.toW         = static_cast<float>(desiredW);
+            gSizeAnimation.toH         = static_cast<float>(desiredH);
+            gSizeAnimation.currentW    = static_cast<float>(desiredW);
+            gSizeAnimation.currentH    = static_cast<float>(desiredH);
+            gSizeAnimation.start       = now;
+        } else if (gSizeAnimation.toW != static_cast<float>(desiredW)
+                   || gSizeAnimation.toH != static_cast<float>(desiredH)) {
+            gSizeAnimation.fromW    = gSizeAnimation.currentW;
+            gSizeAnimation.fromH    = gSizeAnimation.currentH;
+            gSizeAnimation.toW      = static_cast<float>(desiredW);
+            gSizeAnimation.toH      = static_cast<float>(desiredH);
+            gSizeAnimation.start    = now;
+        }
+        gSizeAnimation.lastSeen = now;
+        float const elapsed = std::chrono::duration<float>(now - gSizeAnimation.start).count();
+        float const t       = std::clamp(elapsed / kSizeAnimationSeconds, 0.0f, 1.0f);
+        gSizeAnimation.currentW = gSizeAnimation.fromW + (gSizeAnimation.toW - gSizeAnimation.fromW) * t;
+        gSizeAnimation.currentH = gSizeAnimation.fromH + (gSizeAnimation.toH - gSizeAnimation.fromH) * t;
+        drawW = std::max(1, static_cast<int>(std::lround(gSizeAnimation.currentW)));
+        drawH = std::max(1, static_cast<int>(std::lround(gSizeAnimation.currentH)));
+        clipped = drawW != desiredW || drawH != desiredH;
+    } else {
+        gSizeAnimation.initialized = false;
+        gSizeAnimation.currentW    = static_cast<float>(desiredW);
+        gSizeAnimation.currentH    = static_cast<float>(desiredH);
     }
-    h += extraH;
 
     // The HUD always sits at the top. The configurable axis is horizontal:
     // centered (default), left-aligned or right-aligned.
@@ -408,22 +474,26 @@ void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, T
         if (cfg.position == "right") return std::max(8, screenW - width - 8);
         return (screenW - width) / 2;
     };
+    int const x = xFor(drawW);
     int y = topY;
-    if (y + h > screenH - 4) {
-        y = std::max(4, screenH - h - 4);
+    if (y + drawH > screenH - 4) {
+        y = std::max(4, screenH - drawH - 4);
     }
 
+    if (clipped) {
+        g.pushClip(x, y, drawW, drawH);
+    }
     if (useContainer) {
-        int const x = xFor(container.width);
-        drawContainerCard(g, x, y, h, container, target, theme);
+        ContainerLayout animated = container;
+        animated.width           = drawW;
+        drawContainerCard(g, x, y, drawH, animated, target, theme);
     } else if (isBlock) {
-        int const w = blockCardWidth(g, target);
-        int const x = xFor(w);
-        drawBlockCard(g, x, y, w, h, target, theme);
+        drawBlockCard(g, x, y, drawW, drawH, target, theme);
     } else {
-        int const w = entityCardWidth(g, target);
-        int const x = xFor(w);
-        drawEntityCard(g, x, y, w, h, target, theme);
+        drawEntityCard(g, x, y, drawW, drawH, target, theme);
+    }
+    if (clipped) {
+        g.popClip();
     }
     g.flush();
 }
@@ -448,7 +518,7 @@ void renderJadesPreview(MinecraftUIRenderContext& context, ClientInstance& clien
     sample.toolStack.reinit("minecraft:wooden_shovel", 1, 0);
     clearPickupAnimation(sample.toolStack);
     sample.canHarvest = true;
-    renderJadesHud(context, client, sample);
+    renderJadesHud(context, client, sample, false);
 }
 
 } // namespace jades
