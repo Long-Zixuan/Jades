@@ -4,6 +4,7 @@
 #include "game/TargetInfo.h"
 #include "render/HudGraphics.h"
 #include "ui/PixelIcons.h"
+#include "ui/SpringFestival.h"
 
 #include "config/Settings.h"
 #include "i18n/Language.h"
@@ -145,6 +146,21 @@ void drawReferencePanel(render::HudGraphics& g, int x, int y, int w, int h, Them
         };
         drawSide(x + t);
         drawSide(x + w - t - 1);
+    }
+
+    if (theme.id == "spring" && w >= 24 && h >= 20) {
+        constexpr uint32_t kGold = 0xFFFFE68Au;
+        auto const ornament = [&](int ox, int oy) {
+            g.fill(static_cast<float>(ox), static_cast<float>(oy), static_cast<float>(ox + 2), static_cast<float>(oy + 2), kGold);
+        };
+        ornament(x + 1, y + 1);
+        ornament(x + w - 3, y + 1);
+        ornament(x + 1, y + h - 3);
+        ornament(x + w - 3, y + h - 3);
+        if (w >= 56) {
+            int const mid = x + w / 2 - 1;
+            g.fill(static_cast<float>(mid), static_cast<float>(y + 1), static_cast<float>(mid + 2), static_cast<float>(y + 3), kGold);
+        }
     }
 }
 
@@ -471,7 +487,7 @@ void renderJadesHud(
     }
 
     auto const& cfg   = config::settingsConst();
-    auto const& theme = ui::themeById(cfg.theme);
+    auto const& theme = (cfg.theme == "dark" && ui::isSpringFestivalSeason()) ? ui::springFestivalTheme() : ui::themeById(cfg.theme);
     g.setAlpha(cfg.opacity);
 
     bool const isBlock = target.kind == TargetKind::Block;

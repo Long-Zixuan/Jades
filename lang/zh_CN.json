@@ -153,5 +153,6 @@
   "row.showCropGrowth": "植物生长时间",
   "hud.cropGrowth": "生长: {}",
   "hud.cropMature": "成熟",
-  "row.showId": "显示方块 / 实体 ID"
+  "row.showId": "显示方块 / 实体 ID",
+  "home.springGreeting": "春节快乐"
 }

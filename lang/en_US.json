@@ -153,5 +153,6 @@
   "row.showCropGrowth": "Plant growth time",
   "hud.cropGrowth": "Growth: {}",
   "hud.cropMature": "Mature",
-  "row.showId": "Show block / entity ID"
+  "row.showId": "Show block / entity ID",
+  "home.springGreeting": "Happy Spring Festival"
 }

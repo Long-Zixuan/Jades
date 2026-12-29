@@ -37,6 +37,9 @@ struct Theme {
 
 std::vector<Theme> const& themes();
 Theme const&              themeById(std::string_view id);
+/// Seasonal override used only while the selected theme is the default dark
+/// theme; it is intentionally not part of themes() or the theme picker.
+Theme const&              springFestivalTheme();
 std::string_view          nextThemeId(std::string_view id);
 std::string_view          previousThemeId(std::string_view id);
 

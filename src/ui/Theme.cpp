@@ -133,6 +133,33 @@ Theme const& themeById(std::string_view id) {
     return themes().front();
 }
 
+Theme const& springFestivalTheme() {
+    static Theme const theme = [] {
+        Theme t{};
+        t.id              = "spring";
+        t.displayName     = "Spring Festival";
+        t.panelBackground = 0xF8A3161Bu;
+        t.borderTop       = 0xFFFFD45Au;
+        t.borderMiddle    = 0xFFFFB83Fu;
+        t.borderBottom    = 0xFFC98A24u;
+        t.textPrimary     = 0xFFFFF4D8u;
+        t.textNamespace   = 0xFFFFD86Au;
+        t.textMuted       = 0xFFF2C8A4u;
+        t.accent          = 0xFFFFD15Au;
+        t.success         = 0xFF9CE49Au;
+        t.warning         = 0xFFFFE08Au;
+        t.danger          = 0xFFFF8F86u;
+        t.progressBack    = 0xFF450E11u;
+        t.progressFill    = 0xFFFFD15Au;
+        t.light           = false;
+        t.shadow          = true;
+        t.borderWidth     = 2;
+        t.padding         = 4;
+        return t;
+    }();
+    return theme;
+}
+
 std::string_view nextThemeId(std::string_view id) {
     auto const& list = themes();
     for (size_t i = 0; i < list.size(); ++i) {

@@ -153,5 +153,6 @@
   "row.showCropGrowth": "植物の成長時間",
   "hud.cropGrowth": "成長: {}",
   "hud.cropMature": "成熟",
-  "row.showId": "ブロック / エンティティ ID を表示"
+  "row.showId": "ブロック / エンティティ ID を表示",
+  "home.springGreeting": "春節おめでとう"
 }

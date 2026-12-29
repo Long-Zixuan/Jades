@@ -7,6 +7,7 @@
 #include "render/HudGraphics.h"
 #include "ui/JadesHud.h"
 #include "ui/KeyNames.h"
+#include "ui/SpringFestival.h"
 #include "ui/Theme.h"
 
 #include "ll/api/event/EventBus.h"
@@ -727,7 +728,8 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         gHits.push_back(HitRegion{pluginBtn, "root:plugins"});
         gHits.push_back(HitRegion{doneBtn, "root:done"});
 
-        int birthdayYears = 0;
+        bool birthdayShown = false;
+        int  birthdayYears = 0;
         if (birthdayAge(birthdayYears)) {
             int const eggW = std::min(160, sw - 16);
             int const eggY = std::max(sh - 28, by + bh + 8 + bh + 6);
@@ -735,7 +737,14 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
                 Rect const birthdayBtn{sw / 2 - eggW / 2, eggY, eggW, bh};
                 drawBirthdayButton(g, birthdayBtn, birthdayBtn.contains(gMouseX, gMouseY), birthdayYears);
                 gHits.push_back(HitRegion{birthdayBtn, "root:birthday"});
+                birthdayShown = true;
             }
+        }
+        if (ui::isSpringFestivalSeason()) {
+            std::string const greeting = i18n::tr("home.springGreeting");
+            int const greetingW = g.stringWidth(greeting, 1.0f);
+            int const greetingY = birthdayShown ? sh - 46 : sh - 22;
+            g.drawString(greeting, (sw - greetingW) / 2, greetingY, 0xFFFFD15Au, true, 1.0f);
         }
         g.flush();
         return;
