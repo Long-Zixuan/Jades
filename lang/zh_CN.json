@@ -149,5 +149,8 @@
   "key.numpad": "小键盘 {}",
   "key.unknown": "按键 {}",
   "action.adjust": "调整",
-  "position.hint": "鼠标左键可以拖动UI以调整位置，ESC保存并且退出"
+  "position.hint": "鼠标左键可以拖动UI以调整位置，ESC保存并且退出",
+  "row.showCropGrowth": "植物生长时间",
+  "hud.cropGrowth": "生长: {}",
+  "hud.cropMature": "成熟"
 }

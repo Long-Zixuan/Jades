@@ -149,5 +149,8 @@
   "key.numpad": "テンキー {}",
   "key.unknown": "キー {}",
   "action.adjust": "調整",
-  "position.hint": "マウスの左ボタンで UI をドラッグして位置を調整できます。ESC で保存して終了します。"
+  "position.hint": "マウスの左ボタンで UI をドラッグして位置を調整できます。ESC で保存して終了します。",
+  "row.showCropGrowth": "植物の成長時間",
+  "hud.cropGrowth": "成長: {}",
+  "hud.cropMature": "成熟"
 }

@@ -149,5 +149,8 @@
   "key.numpad": "Numpad {}",
   "key.unknown": "Key {}",
   "action.adjust": "Adjust",
-  "position.hint": "Hold the left mouse button and drag the UI to adjust its position. Press ESC to save and exit."
+  "position.hint": "Hold the left mouse button and drag the UI to adjust its position. Press ESC to save and exit.",
+  "row.showCropGrowth": "Plant growth time",
+  "hud.cropGrowth": "Growth: {}",
+  "hud.cropMature": "Mature"
 }

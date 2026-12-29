@@ -183,6 +183,7 @@ std::vector<UiRow> buildPluginRows() {
     add("showItemFrame", "row.showItemFrame", cfg.showItemFrame);
     add("showVillager", "row.showVillager", cfg.showVillager);
     add("showHorse", "row.showHorse", cfg.showHorse);
+    add("showCropGrowth", "row.showCropGrowth", cfg.showCropGrowth);
     for (auto const& provider : api::listProviders()) {
         rows.push_back(toggleRow(
             "provider:" + std::to_string(provider.id),
@@ -222,6 +223,7 @@ void applyRow(std::string_view key) {
     else if (key == "showItemFrame") cfg.showItemFrame = !cfg.showItemFrame;
     else if (key == "showVillager") cfg.showVillager = !cfg.showVillager;
     else if (key == "showHorse") cfg.showHorse = !cfg.showHorse;
+    else if (key == "showCropGrowth") cfg.showCropGrowth = !cfg.showCropGrowth;
     else if (key == "animateSize") cfg.animateSize = !cfg.animateSize;
     else if (key == "theme") cfg.theme = std::string(nextThemeId(cfg.theme));
     else if (key == "opacity") {
@@ -641,7 +643,19 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
             hintScale *= static_cast<float>(sw - 16) / static_cast<float>(hintW);
             hintW = g.stringWidth(hint, hintScale);
         }
-        g.drawString(hint, (sw - hintW) / 2, sh - 20, 0xFFFFFFFFu, true, hintScale);
+        int const hintX = (sw - hintW) / 2;
+        int const hintY = sh - 20;
+        int const hintH = std::max(1, static_cast<int>(std::ceil(10.0f * hintScale)));
+        int const padX  = 5;
+        int const padY  = 3;
+        g.fill(
+            static_cast<float>(std::max(0, hintX - padX)),
+            static_cast<float>(std::max(0, hintY - padY)),
+            static_cast<float>(std::min(sw, hintX + hintW + padX)),
+            static_cast<float>(std::min(sh, hintY + hintH + padY)),
+            0xE6000000u
+        );
+        g.drawString(hint, hintX, hintY, 0xFFFFFFFFu, true, hintScale);
         g.flush();
         return;
     }

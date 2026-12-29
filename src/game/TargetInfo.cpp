@@ -811,6 +811,43 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             if (auto level = block.getState<int>(VanillaStates::BeehiveHoneyLevel())) honey = *level;
             info.extraLines.push_back(InfoLine{i18n::format("hud.honeyLevel", {std::to_string(honey)})});
         }
+        if (cfg.showCropGrowth) {
+            struct CropRule {
+                std::string_view id;
+                bool             usesGrowthState;
+                int              maxStage;
+            };
+            static constexpr std::array<CropRule, 11> kCrops{{
+                {"minecraft:wheat", true, 7},
+                {"minecraft:carrots", true, 7},
+                {"minecraft:potatoes", true, 7},
+                {"minecraft:beetroot", true, 7},
+                {"minecraft:melon_stem", true, 7},
+                {"minecraft:pumpkin_stem", true, 7},
+                {"minecraft:torchflower_crop", true, 7},
+                {"minecraft:pitcher_crop", true, 4},
+                {"minecraft:sweet_berry_bush", true, 3},
+                {"minecraft:nether_wart", false, 3},
+                {"minecraft:cocoa", false, 2},
+            }};
+            for (auto const& crop : kCrops) {
+                if (id != crop.id) continue;
+                std::optional<int> const stage = crop.usesGrowthState
+                                                     ? block.getState<int>(VanillaStates::Growth())
+                                                     : block.getState<int>(VanillaStates::Age());
+                if (!stage) break;
+                float const ratio = std::clamp(
+                    static_cast<float>(*stage) / static_cast<float>(std::max(1, crop.maxStage)),
+                    0.0f,
+                    1.0f
+                );
+                std::string const value = ratio >= 1.0f
+                                              ? i18n::tr("hud.cropMature")
+                                              : std::to_string(static_cast<int>(std::lround(ratio * 100.0f))) + "%";
+                info.extraLines.push_back(InfoLine{i18n::format("hud.cropGrowth", {value})});
+                break;
+            }
+        }
     } catch (...) {
     }
 
