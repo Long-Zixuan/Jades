@@ -53,6 +53,11 @@ The in-game toggle messages follow the selected game language:
 
 The HUD is visible by default. Only the key-down edge is handled, so holding the key does not flicker the HUD. The shortcut is ignored while a text box has focus.
 
+## Recipe lookup
+
+Press **NumPad 3** while pointing at a block or entity to open that item's recipes in JEI-Bedrock. Jades reads the current HUD target item, opens the recipe screen, and automatically opens your inventory so JEI can draw it. Requires JEI-Bedrock 0.1.0 or 0.1.1; other versions show an unsupported-version message.
+![Recipe lookup](screenshot/img5.png)
+
 ## Installation
 
 ### Client

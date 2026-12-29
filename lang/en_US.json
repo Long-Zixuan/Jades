@@ -143,5 +143,7 @@
   "chat.recipeUnsupported": "This JEI-Bedrock version is not supported; cannot open recipes.",
   "chat.recipeNotReady": "JEI is not ready yet; cannot open recipes.",
   "chat.recipeNotFound": "JEI has no recipes for this item.",
-  "row.animateSize": "UI size transition animation"
+  "row.animateSize": "UI size transition animation",
+  "row.keyRecipe": "Open JEI recipes",
+  "key.numpad3": "Numpad 3"
 }

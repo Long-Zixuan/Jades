@@ -131,6 +131,7 @@ std::vector<UiRow> buildModRows(int tab) {
     case 2:
         rows.push_back(infoRow("info:numpad0", i18n::tr("row.keyOpen"), i18n::tr("key.numpad0")));
         rows.push_back(infoRow("info:numpad1", i18n::tr("row.keyToggle"), i18n::tr("key.numpad1")));
+        rows.push_back(infoRow("info:numpad3", i18n::tr("row.keyRecipe"), i18n::tr("key.numpad3")));
         break;
     default:
         rows.push_back(actionRow("action:reset", i18n::tr("row.resetProfile"), i18n::tr("action.reset")));
