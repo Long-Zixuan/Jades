@@ -10,6 +10,7 @@ struct Settings {
     bool showBlocks        = true;
     bool showEntities      = true;
     bool showNamespace     = true;
+    bool showId            = false;
     bool showTool          = true;
     bool showContainer     = true;
     bool showOwner         = true;

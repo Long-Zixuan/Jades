@@ -152,5 +152,6 @@
   "position.hint": "Hold the left mouse button and drag the UI to adjust its position. Press ESC to save and exit.",
   "row.showCropGrowth": "Plant growth time",
   "hud.cropGrowth": "Growth: {}",
-  "hud.cropMature": "Mature"
+  "hud.cropMature": "Mature",
+  "row.showId": "Show block / entity ID"
 }

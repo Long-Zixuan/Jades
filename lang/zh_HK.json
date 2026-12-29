@@ -152,5 +152,6 @@
   "position.hint": "滑鼠左鍵可以拖曳UI以調整位置，ESC儲存並且退出",
   "row.showCropGrowth": "植物生長時間",
   "hud.cropGrowth": "生長: {}",
-  "hud.cropMature": "成熟"
+  "hud.cropMature": "成熟",
+  "row.showId": "顯示方塊 / 實體 ID"
 }

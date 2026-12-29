@@ -46,6 +46,10 @@ constexpr int   kBlockNameY        = 3;
 constexpr int   kBlockNamespaceY   = 14;
 constexpr float kBlockItemScale    = 1.0f;
 
+constexpr float kIdScaleF         = 0.7f;
+constexpr int   kIdLineStep       = 10;
+constexpr uint32_t kTextId       = 0xFF9E9E9Eu;
+
 constexpr int   kEntityTextX       = 3;
 constexpr int   kEntityNameY       = 3;
 constexpr int   kEntityHeartX      = 4;
@@ -181,18 +185,34 @@ void drawExtraLines(render::HudGraphics& g, int x, int y, int w, TargetInfo cons
     }
 }
 
+bool idLineVisible(TargetInfo const& target) {
+    return config::settingsConst().showId && !target.typeId.empty();
+}
+
+int blockBaseHeight(TargetInfo const& target) {
+    auto const& cfg = config::settingsConst();
+    return kBlockHeight + ((idLineVisible(target) && cfg.showNamespace) ? kIdLineStep : 0);
+}
+
+int entityBaseHeight(TargetInfo const& target) {
+    auto const& cfg = config::settingsConst();
+    return kEntityHeight + ((idLineVisible(target) && cfg.showNamespace) ? kIdLineStep : 0);
+}
+
 int blockCardWidth(render::HudGraphics& g, TargetInfo const& target) {
     bool const hasToolIcon = toolVisible(target);
     auto const& cfg        = config::settingsConst();
 
     int const nameW = g.stringWidth(target.name, 1.0f);
     int const nsW   = cfg.showNamespace ? g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF) : 0;
+    int const idW   = idLineVisible(target) ? g.stringWidth(target.typeId, kIdScaleF) : 0;
     int const extraW = extraLinesWidth(g, target);
 
     int const desired = std::max({
         kBlockMinWidth,
         kBlockTextX + nameW + (hasToolIcon ? 5 : 4) + (hasToolIcon ? 15 : 0),
         cfg.showNamespace ? kBlockTextX + nsW + 4 : 0,
+        idW > 0 ? kBlockTextX + idW + 4 : 0,
         extraW > 0 ? extraW + 10 : 0,
     });
     int const maxW = std::max(kBlockMinWidth, g.screenWidth() - 16);
@@ -206,6 +226,7 @@ int entityCardWidth(render::HudGraphics& g, TargetInfo const& target) {
     int const healthW = cfg.showHealth ? g.stringWidth(healthText, 1.0f) : 0;
     int const nameW   = g.stringWidth(target.name, 1.0f);
     int const nsW     = cfg.showNamespace ? g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF) : 0;
+    int const idW     = idLineVisible(target) ? g.stringWidth(target.typeId, kIdScaleF) : 0;
     int const extraW  = extraLinesWidth(g, target);
 
     int const healthEnd = kEntityHeartX + 9 + 3 + healthW;
@@ -214,6 +235,7 @@ int entityCardWidth(render::HudGraphics& g, TargetInfo const& target) {
         cfg.showHealth ? healthEnd + 4 : 0,
         kEntityTextX + nameW + 4,
         cfg.showNamespace ? kEntityTextX + nsW + 4 : 0,
+        idW > 0 ? kEntityTextX + idW + 4 : 0,
         extraW > 0 ? extraW + 10 : 0,
     });
     int const maxW = std::max(kEntityMinWidth, g.screenWidth() - 16);
@@ -225,6 +247,7 @@ struct ContainerLayout {
     int height     = 0;
     int rows       = 1;
     int columns    = 1;
+    int idY        = 0;
     int namespaceY = 0;
 };
 
@@ -237,16 +260,19 @@ ContainerLayout containerLayout(render::HudGraphics& g, TargetInfo const& target
 
     int const nameW   = g.stringWidth(target.name, 1.0f);
     int const nsW     = cfg.showNamespace ? g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF) : 0;
+    int const idW     = idLineVisible(target) ? g.stringWidth(target.typeId, kIdScaleF) : 0;
     int const gridW   = kContainerGridX + cols * kContainerSlotStep + 4;
     int const headerW = kContainerTextX + nameW + (hasToolIcon ? 20 : 4);
     int const footerW = cfg.showNamespace ? kContainerTextX + nsW + 4 : 0;
+    int const idLineW = idW > 0 ? kContainerTextX + idW + 4 : 0;
     int const extraW  = extraLinesWidth(g, target);
     int const maxW    = std::max(kBlockMinWidth, g.screenWidth() - 16);
-    int const width   = std::min(maxW, std::max({kBlockMinWidth, gridW, headerW, footerW, extraW > 0 ? extraW + 10 : 0}));
-    int const nsY     = kContainerGridY + rows * kContainerSlotStep + 2;
+    int const width   = std::min(maxW, std::max({kBlockMinWidth, gridW, headerW, footerW, idLineW, extraW > 0 ? extraW + 10 : 0}));
+    int const idY     = kContainerGridY + rows * kContainerSlotStep + 2;
+    int const nsY     = idY + ((idLineVisible(target) && cfg.showNamespace) ? kIdLineStep : 0);
     int const height  = nsY + 12;
 
-    return {width, height, rows, cols, nsY};
+    return {width, height, rows, cols, idY, nsY};
 }
 
 void drawBlockCard(render::HudGraphics& g, int x, int y, int w, int h, TargetInfo const& target, Theme const& theme) {
@@ -274,14 +300,26 @@ void drawBlockCard(render::HudGraphics& g, int x, int y, int w, int h, TargetInf
     std::string const formattedNs = std::string("\xC2\xA7o") + fitText(g, nsText, nsMaxW, kNamespaceScaleF);
 
     g.drawString(shownName, x + kBlockTextX, y + kBlockNameY, theme.textPrimary, theme.shadow, 1.0f);
+    bool const showIdLine = idLineVisible(target);
+    if (showIdLine) {
+        g.drawString(
+            fitText(g, target.typeId, w - kBlockTextX - 4, kIdScaleF),
+            x + kBlockTextX,
+            y + kBlockNamespaceY,
+            kTextId,
+            theme.shadow,
+            kIdScaleF
+        );
+    }
     if (cfg.showNamespace) {
-        g.drawString(formattedNs, x + kBlockTextX, y + kBlockNamespaceY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
+        int const nsY = kBlockNamespaceY + ((showIdLine && cfg.showNamespace) ? kIdLineStep : 0);
+        g.drawString(formattedNs, x + kBlockTextX, y + nsY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
     }
     if (!target.hasItemIcon) {
         g.drawString("?", x + kBlockIconX + 4, y + kBlockIconY + 6, theme.textPrimary, theme.shadow, 1.0f);
     }
     if (!target.extraLines.empty()) {
-        drawExtraLines(g, x, y + kBlockHeight + 1, w, target, theme);
+        drawExtraLines(g, x, y + blockBaseHeight(target) + 1, w, target, theme);
     }
 }
 
@@ -306,11 +344,23 @@ void drawEntityCard(render::HudGraphics& g, int x, int y, int w, int h, TargetIn
     if (cfg.showHealth) {
         g.drawString(shownHealth, x + kEntityHeartX + 9 + 3, y + kEntityHealthY, theme.textPrimary, theme.shadow, 1.0f);
     }
+    bool const showIdLine = idLineVisible(target);
+    if (showIdLine) {
+        g.drawString(
+            fitText(g, target.typeId, w - kEntityTextX - 4, kIdScaleF),
+            x + kEntityTextX,
+            y + kEntityNamespaceY,
+            kTextId,
+            theme.shadow,
+            kIdScaleF
+        );
+    }
     if (cfg.showNamespace) {
-        g.drawString(formattedNs, x + kEntityTextX, y + kEntityNamespaceY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
+        int const nsY = kEntityNamespaceY + ((showIdLine && cfg.showNamespace) ? kIdLineStep : 0);
+        g.drawString(formattedNs, x + kEntityTextX, y + nsY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
     }
     if (!target.extraLines.empty()) {
-        drawExtraLines(g, x, y + kEntityHeight + 1, w, target, theme);
+        drawExtraLines(g, x, y + entityBaseHeight(target) + 1, w, target, theme);
     }
 }
 
@@ -371,6 +421,16 @@ void drawContainerCard(
     std::string const shownNs = fitText(g, nsText, layout.width - kContainerTextX - 4, kNamespaceScaleF);
     std::string const formattedNs = std::string("\xC2\xA7o") + shownNs;
     g.drawString(shownTitle, x + kContainerTextX, y + kContainerTitleY, theme.textPrimary, theme.shadow, 1.0f);
+    if (idLineVisible(target)) {
+        g.drawString(
+            fitText(g, target.typeId, layout.width - kContainerTextX - 4, kIdScaleF),
+            x + kContainerTextX,
+            y + layout.idY,
+            kTextId,
+            theme.shadow,
+            kIdScaleF
+        );
+    }
     if (cfg.showNamespace) {
         g.drawString(formattedNs, x + kContainerTextX, y + layout.namespaceY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
     }
@@ -426,10 +486,10 @@ void renderJadesHud(
         desiredH  = container.height + extraH;
     } else if (isBlock) {
         desiredW = blockCardWidth(g, target);
-        desiredH = kBlockHeight + extraH;
+        desiredH = blockBaseHeight(target) + extraH;
     } else {
         desiredW = entityCardWidth(g, target);
-        desiredH = kEntityHeight + extraH;
+        desiredH = entityBaseHeight(target) + extraH;
     }
 
     int drawW = desiredW;

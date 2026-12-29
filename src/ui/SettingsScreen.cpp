@@ -139,6 +139,7 @@ std::vector<UiRow> buildModRows(int tab) {
         rows.push_back(toggleRow("showBlocks", i18n::tr("row.showBlocks"), cfg.showBlocks));
         rows.push_back(toggleRow("showEntities", i18n::tr("row.showEntities"), cfg.showEntities));
         rows.push_back(toggleRow("showNamespace", i18n::tr("row.showNamespace"), cfg.showNamespace));
+        rows.push_back(toggleRow("showId", i18n::tr("row.showId"), cfg.showId));
         rows.push_back(cycleRow("profile", i18n::tr("row.profile"), std::to_string(cfg.profile) + " / 3"));
         break;
     case 1: {
@@ -207,6 +208,7 @@ void applyRow(std::string_view key) {
     if (key == "showBlocks") cfg.showBlocks = !cfg.showBlocks;
     else if (key == "showEntities") cfg.showEntities = !cfg.showEntities;
     else if (key == "showNamespace") cfg.showNamespace = !cfg.showNamespace;
+    else if (key == "showId") cfg.showId = !cfg.showId;
     else if (key == "showOwner") cfg.showOwner = !cfg.showOwner;
     else if (key == "showHealth") cfg.showHealth = !cfg.showHealth;
     else if (key == "showArmor") cfg.showArmor = !cfg.showArmor;

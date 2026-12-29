@@ -71,6 +71,7 @@ nlohmann::json toJson(Settings const& s) {
     j["showBlocks"]          = s.showBlocks;
     j["showEntities"]        = s.showEntities;
     j["showNamespace"]       = s.showNamespace;
+    j["showId"]              = s.showId;
     j["showTool"]            = s.showTool;
     j["showContainer"]       = s.showContainer;
     j["showOwner"]           = s.showOwner;
@@ -110,6 +111,7 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "showBlocks", next.showBlocks);
     readValue(j, "showEntities", next.showEntities);
     readValue(j, "showNamespace", next.showNamespace);
+    readValue(j, "showId", next.showId);
     readValue(j, "showTool", next.showTool);
     readValue(j, "showContainer", next.showContainer);
     readValue(j, "showOwner", next.showOwner);
