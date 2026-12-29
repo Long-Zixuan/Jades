@@ -18,14 +18,23 @@ namespace jades::jei {
 
 namespace {
 
-// JEI-Bedrock 0.1.0 (the sole supported release) layout:
-//   module base + 0x2181f0 -> std::unique_ptr<JeiGuiRuntime> gRuntime
-//   runtime + 0x10        -> ItemIngredientFactory*
-//   runtime + 0x20        -> RecipesGui*
+// Supported JEI-Bedrock layouts:
+//   0.1.0: module base + 0x2181f0 -> unique_ptr<JeiGuiRuntime> gRuntime
+//   0.1.1: module base + 0x218200 -> unique_ptr<JeiGuiRuntime> gRuntime
+// In both releases the JeiGuiRuntime layout is unchanged:
+//   runtime + 0x10 -> ItemIngredientFactory*
+//   runtime + 0x20 -> RecipesGui*
 // RecipesGui's second vftable (offset +8) is IRecipeShower; its slot [1] is
 // showIngredient(shared_ptr<ITypedIngredient const> const&, RecipeIngredientRole).
-constexpr std::uintptr_t kRuntimeGlobalRva = 0x2181F0;
-constexpr std::uintptr_t kMaxModuleSpan    = 0x1000000;
+struct VersionLayout {
+    char const*      version;
+    std::uintptr_t   runtimeGlobalRva;
+};
+constexpr VersionLayout kVersionLayouts[] = {
+    {"0.1.0", 0x2181F0},
+    {"0.1.1", 0x218200},
+};
+constexpr std::uintptr_t kMaxModuleSpan       = 0x1000000;
 constexpr int            kJeiRecipeOutputRole = 1; // RecipeIngredientRole::OUTPUT
 
 // Mirror of the prefix of JEI's ItemIngredientFactory. The real class starts
@@ -87,10 +96,19 @@ RecipeLookupResult showRecipes(ItemStack const& stack) {
     auto const recipeVersion = reinterpret_cast<int (*)()>(GetProcAddress(module, "jei_recipe_api_version"));
     if (version == nullptr || recipeVersion == nullptr) return RecipeLookupResult::JeiMissing;
     if (version() != 1 || recipeVersion() != 1) return RecipeLookupResult::UnsupportedVersion;
-    if (readVersion(module) != "0.1.0") return RecipeLookupResult::UnsupportedVersion;
+
+    std::string const jeiVersion = readVersion(module);
+    std::uintptr_t    runtimeGlobalRva = 0;
+    for (auto const& layout : kVersionLayouts) {
+        if (jeiVersion == layout.version) {
+            runtimeGlobalRva = layout.runtimeGlobalRva;
+            break;
+        }
+    }
+    if (runtimeGlobalRva == 0) return RecipeLookupResult::UnsupportedVersion;
 
     auto const base = reinterpret_cast<std::uint8_t*>(module);
-    auto const slot = reinterpret_cast<void**>(base + kRuntimeGlobalRva);
+    auto const slot = reinterpret_cast<void**>(base + runtimeGlobalRva);
     void* const runtime = *slot;
     if (runtime == nullptr) return RecipeLookupResult::RuntimeNotReady;
     auto const runtimeAddress = reinterpret_cast<std::uintptr_t>(runtime);
