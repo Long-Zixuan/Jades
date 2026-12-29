@@ -11,6 +11,7 @@ struct Settings {
     bool showEntities      = true;
     bool showNamespace     = true;
     bool showId            = false;
+    bool translateModNames = true;
     bool showTool          = true;
     bool showContainer     = true;
     bool showOwner         = true;

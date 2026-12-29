@@ -154,5 +154,7 @@
   "hud.cropGrowth": "Growth: {}",
   "hud.cropMature": "Mature",
   "row.showId": "Show block / entity ID",
-  "home.springGreeting": "Happy Spring Festival"
+  "home.springGreeting": "Happy Spring Festival",
+  "row.translateModNames": "Translate mod names",
+  "mod.minecraft": "Minecraft"
 }

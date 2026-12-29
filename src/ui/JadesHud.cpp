@@ -96,6 +96,27 @@ int  gLastHudW        = 0;
 int  gLastHudH        = 0;
 
 std::string displayNamespace(std::string value) {
+    auto const& cfg = config::settingsConst();
+    if (cfg.translateModNames && !value.empty()) {
+        std::string lower;
+        std::string compact;
+        lower.reserve(value.size());
+        compact.reserve(value.size());
+        for (char const c : value) {
+            char lc = c;
+            if (lc >= 'A' && lc <= 'Z') lc = static_cast<char>(lc - 'A' + 'a');
+            lower.push_back(lc);
+            if (lc != '_' && lc != '-' && lc != ' ') compact.push_back(lc);
+        }
+        std::string const lowerKey = "mod." + lower;
+        std::string const compactKey = "mod." + compact;
+        std::string translated = i18n::tr(lowerKey);
+        if (translated != lowerKey) return translated;
+        if (compactKey != lowerKey) {
+            translated = i18n::tr(compactKey);
+            if (translated != compactKey) return translated;
+        }
+    }
     if (!value.empty() && value.front() >= 'a' && value.front() <= 'z') {
         value.front() = static_cast<char>(value.front() - 'a' + 'A');
     }

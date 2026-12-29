@@ -154,5 +154,7 @@
   "hud.cropGrowth": "成長: {}",
   "hud.cropMature": "成熟",
   "row.showId": "ブロック / エンティティ ID を表示",
-  "home.springGreeting": "春節おめでとう"
+  "home.springGreeting": "春節おめでとう",
+  "row.translateModNames": "MOD 名を翻訳",
+  "mod.minecraft": "マインクラフト"
 }

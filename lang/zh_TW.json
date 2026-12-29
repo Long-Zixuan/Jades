@@ -154,5 +154,7 @@
   "hud.cropGrowth": "生長: {}",
   "hud.cropMature": "成熟",
   "row.showId": "顯示方塊 / 實體 ID",
-  "home.springGreeting": "春節快樂"
+  "home.springGreeting": "春節快樂",
+  "row.translateModNames": "翻譯模組名稱",
+  "mod.minecraft": "當個創世神"
 }
