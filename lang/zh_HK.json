@@ -156,5 +156,11 @@
   "row.showId": "顯示方塊 / 實體 ID",
   "home.springGreeting": "春節快樂",
   "row.translateModNames": "翻譯模組名稱",
-  "mod.minecraft": "當個創世神"
+  "mod.minecraft": "當個創世神",
+  "row.keyUses": "開啟 JEI 用途",
+  "chat.usesNoTarget": "目前目標沒有可查看用途的物品。",
+  "chat.usesJeiMissing": "需安裝 Just Enough Items for Bedrock 模組，才能查看物品用途。",
+  "chat.usesUnsupported": "目前的 JEI-Bedrock 版本不受支援，無法開啟物品用途。",
+  "chat.usesNotReady": "JEI 尚未就緒，無法開啟物品用途。",
+  "chat.usesNotFound": "JEI 中找不到該物品的用途。"
 }

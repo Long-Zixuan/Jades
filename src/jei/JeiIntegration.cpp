@@ -35,6 +35,7 @@ constexpr VersionLayout kVersionLayouts[] = {
     {"0.1.1", 0x218200},
 };
 constexpr std::uintptr_t kMaxModuleSpan       = 0x1000000;
+constexpr int            kJeiRecipeInputRole  = 0; // RecipeIngredientRole::INPUT
 constexpr int            kJeiRecipeOutputRole = 1; // RecipeIngredientRole::OUTPUT
 
 // Mirror of the prefix of JEI's ItemIngredientFactory. The real class starts
@@ -87,7 +88,7 @@ std::vector<std::string> candidateUids(ItemStack const& stack) {
 
 } // namespace
 
-RecipeLookupResult showRecipes(ItemStack const& stack) {
+RecipeLookupResult showIngredientWithRole(ItemStack const& stack, int role) {
     if (stack.isNull()) return RecipeLookupResult::ItemNotFound;
 
     HMODULE const module = GetModuleHandleW(L"JustEnoughItems.dll");
@@ -150,8 +151,16 @@ RecipeLookupResult showRecipes(ItemStack const& stack) {
     using ShowIngredientFn = bool (*)(void*, std::shared_ptr<void const> const*, int);
     auto const showIngredientFn = reinterpret_cast<ShowIngredientFn>(showIngredient);
     auto const shower = reinterpret_cast<std::uint8_t*>(recipesGui) + 0x8;
-    bool const shown = showIngredientFn(shower, &ingredient, kJeiRecipeOutputRole);
+    bool const shown = showIngredientFn(shower, &ingredient, role);
     return shown ? RecipeLookupResult::Ok : RecipeLookupResult::NoRecipes;
+}
+
+RecipeLookupResult showRecipes(ItemStack const& stack) {
+    return showIngredientWithRole(stack, kJeiRecipeOutputRole);
+}
+
+RecipeLookupResult showUses(ItemStack const& stack) {
+    return showIngredientWithRole(stack, kJeiRecipeInputRole);
 }
 
 } // namespace jades::jei

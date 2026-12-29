@@ -45,6 +45,7 @@ struct Settings {
     int keyOpenSettings = 96; // Numpad 0
     int keyToggleHud    = 97; // Numpad 1
     int keyOpenRecipes  = 99; // Numpad 3
+    int keyOpenUses     = 100; // Numpad 4
 };
 
 Settings&         settings();

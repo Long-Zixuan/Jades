@@ -156,5 +156,11 @@
   "row.showId": "ブロック / エンティティ ID を表示",
   "home.springGreeting": "春節おめでとう",
   "row.translateModNames": "MOD 名を翻訳",
-  "mod.minecraft": "マインクラフト"
+  "mod.minecraft": "マインクラフト",
+  "row.keyUses": "JEI の用途を開く",
+  "chat.usesNoTarget": "現在の対象には用途を表示できるアイテムがありません。",
+  "chat.usesJeiMissing": "用途を表示するには Just Enough Items for Bedrock MOD をインストールしてください。",
+  "chat.usesUnsupported": "この JEI-Bedrock のバージョンは未対応のため、用途を開けません。",
+  "chat.usesNotReady": "JEI の準備ができていないため、用途を開けません。",
+  "chat.usesNotFound": "このアイテムの用途は JEI に見つかりませんでした。"
 }

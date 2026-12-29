@@ -128,6 +128,7 @@ int* bindingField(std::string_view action) {
     if (action == "openSettings") return &cfg.keyOpenSettings;
     if (action == "toggleHud") return &cfg.keyToggleHud;
     if (action == "openRecipes") return &cfg.keyOpenRecipes;
+    if (action == "openUses") return &cfg.keyOpenUses;
     return nullptr;
 }
 UiRow actionRow(std::string key, std::string label, std::string value) {
@@ -160,6 +161,7 @@ std::vector<UiRow> buildModRows(int tab) {
         rows.push_back(keybindRow("keybind:openSettings", i18n::tr("row.keyOpen"), keyDisplayName(cfg.keyOpenSettings)));
         rows.push_back(keybindRow("keybind:toggleHud", i18n::tr("row.keyToggle"), keyDisplayName(cfg.keyToggleHud)));
         rows.push_back(keybindRow("keybind:openRecipes", i18n::tr("row.keyRecipe"), keyDisplayName(cfg.keyOpenRecipes)));
+        rows.push_back(keybindRow("keybind:openUses", i18n::tr("row.keyUses"), keyDisplayName(cfg.keyOpenUses)));
         break;
     default:
         rows.push_back(actionRow("action:reset", i18n::tr("row.resetProfile"), i18n::tr("action.reset")));

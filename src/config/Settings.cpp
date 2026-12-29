@@ -100,6 +100,7 @@ nlohmann::json toJson(Settings const& s) {
     j["keyOpenSettings"]    = s.keyOpenSettings;
     j["keyToggleHud"]       = s.keyToggleHud;
     j["keyOpenRecipes"]     = s.keyOpenRecipes;
+    j["keyOpenUses"]        = s.keyOpenUses;
     return j;
 }
 
@@ -143,6 +144,7 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "keyOpenSettings", next.keyOpenSettings);
     readValue(j, "keyToggleHud", next.keyToggleHud);
     readValue(j, "keyOpenRecipes", next.keyOpenRecipes);
+    readValue(j, "keyOpenUses", next.keyOpenUses);
     next.profile = std::clamp(next.profile, 0, 3);
     if (!hasPositionX && !hasPositionY) {
         // Migrate the previous center/left/right alignment setting.
@@ -163,6 +165,7 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     if (!validKey(next.keyOpenSettings)) next.keyOpenSettings = 96;
     if (!validKey(next.keyToggleHud)) next.keyToggleHud = 97;
     if (!validKey(next.keyOpenRecipes)) next.keyOpenRecipes = 99;
+    if (!validKey(next.keyOpenUses)) next.keyOpenUses = 100;
     s            = next;
     return true;
 }

@@ -43,39 +43,41 @@ bool                   g_toggleKeyHeld = false;
 std::atomic<bool>      g_toggleRequested{false};
 bool                   g_recipeKeyHeld = false;
 std::atomic<bool>      g_recipeRequested{false};
+bool                   g_usesKeyHeld = false;
+std::atomic<bool>      g_usesRequested{false};
 
 void sendChatMessage(LocalPlayer& player, char const* key) {
     player.sendMessage("§b[jades] §f" + i18n::tr(key));
 }
 
-void handleRecipeRequest(ClientInstance& client) {
+void handleIngredientLookup(ClientInstance& client, bool uses) {
     auto* player = client.getLocalPlayer();
     if (player == nullptr) return;
     if (!client.isInWorldAndNotShowingAnyMenuScreens()) return;
 
     TargetInfo const target = queryTarget(client);
     if (!target.valid() || target.iconStack.isNull() || !target.iconStack.mItem) {
-        sendChatMessage(*player, "chat.recipeNoTarget");
+        sendChatMessage(*player, uses ? "chat.usesNoTarget" : "chat.recipeNoTarget");
         return;
     }
 
-    auto const result = jei::showRecipes(target.iconStack);
+    auto const result = uses ? jei::showUses(target.iconStack) : jei::showRecipes(target.iconStack);
     switch (result) {
     case jei::RecipeLookupResult::Ok:
         player->openInventory();
         break;
     case jei::RecipeLookupResult::JeiMissing:
-        sendChatMessage(*player, "chat.recipeJeiMissing");
+        sendChatMessage(*player, uses ? "chat.usesJeiMissing" : "chat.recipeJeiMissing");
         break;
     case jei::RecipeLookupResult::UnsupportedVersion:
-        sendChatMessage(*player, "chat.recipeUnsupported");
+        sendChatMessage(*player, uses ? "chat.usesUnsupported" : "chat.recipeUnsupported");
         break;
     case jei::RecipeLookupResult::RuntimeNotReady:
-        sendChatMessage(*player, "chat.recipeNotReady");
+        sendChatMessage(*player, uses ? "chat.usesNotReady" : "chat.recipeNotReady");
         break;
     case jei::RecipeLookupResult::ItemNotFound:
     case jei::RecipeLookupResult::NoRecipes:
-        sendChatMessage(*player, "chat.recipeNotFound");
+        sendChatMessage(*player, uses ? "chat.usesNotFound" : "chat.recipeNotFound");
         break;
     }
 }
@@ -113,7 +115,10 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
             return;
         }
         if (g_recipeRequested.exchange(false, std::memory_order_acq_rel)) {
-            handleRecipeRequest(*client);
+            handleIngredientLookup(*client, false);
+        }
+        if (g_usesRequested.exchange(false, std::memory_order_acq_rel)) {
+            handleIngredientLookup(*client, true);
         }
         if (!g_hudVisible) {
             return;
@@ -177,18 +182,31 @@ void onKeyInput(ll::event::input::KeyInputEvent& event) {
         return;
     }
 
-    if (event.keyCode() != config::settingsConst().keyOpenRecipes) {
+    if (event.keyCode() == config::settingsConst().keyOpenRecipes) {
+        bool const down = event.isDown();
+        if (down == g_recipeKeyHeld) {
+            return;
+        }
+        g_recipeKeyHeld = down;
+        if (!down || event.controller().mTextboxIsFocused) {
+            return;
+        }
+        g_recipeRequested.store(true, std::memory_order_release);
+        return;
+    }
+
+    if (event.keyCode() != config::settingsConst().keyOpenUses) {
         return;
     }
     bool const down = event.isDown();
-    if (down == g_recipeKeyHeld) {
+    if (down == g_usesKeyHeld) {
         return;
     }
-    g_recipeKeyHeld = down;
+    g_usesKeyHeld = down;
     if (!down || event.controller().mTextboxIsFocused) {
         return;
     }
-    g_recipeRequested.store(true, std::memory_order_release);
+    g_usesRequested.store(true, std::memory_order_release);
 }
 
 void onMouseInput(ll::event::input::MouseInputEvent& event) { ui::handleSettingsMouseInput(event); }
@@ -255,6 +273,8 @@ bool JadesMod::enable() {
     g_toggleRequested.store(false, std::memory_order_release);
     g_recipeKeyHeld = false;
     g_recipeRequested.store(false, std::memory_order_release);
+    g_usesKeyHeld = false;
+    g_usesRequested.store(false, std::memory_order_release);
     client::enableContainerPreview();
 #endif
     server::enableContainerServer();
@@ -279,6 +299,8 @@ bool JadesMod::disable() {
     g_toggleRequested.store(false, std::memory_order_release);
     g_recipeKeyHeld = false;
     g_recipeRequested.store(false, std::memory_order_release);
+    g_usesKeyHeld = false;
+    g_usesRequested.store(false, std::memory_order_release);
 #endif
     server::disableContainerServer();
     getSelf().getLogger().info("jades disabled.");
@@ -298,6 +320,8 @@ bool JadesMod::unload() {
     g_toggleRequested.store(false, std::memory_order_release);
     g_recipeKeyHeld = false;
     g_recipeRequested.store(false, std::memory_order_release);
+    g_usesKeyHeld = false;
+    g_usesRequested.store(false, std::memory_order_release);
 #endif
     server::disableContainerServer();
     return true;

@@ -162,5 +162,11 @@
   "mod.uncrafting_table": "拆解台",
   "mod.uncraftingtable": "拆解台",
   "mod.farmersdelight": "农夫乐事",
-  "mod.farmers_delight": "农夫乐事"
+  "mod.farmers_delight": "农夫乐事",
+  "row.keyUses": "打开 JEI 用途",
+  "chat.usesNoTarget": "当前目标没有可查看用途的物品。",
+  "chat.usesJeiMissing": "需安装Just Enough Items for Bedrock模组，才能查看物品用途。",
+  "chat.usesUnsupported": "当前 JEI-Bedrock 版本不受支持，无法打开物品用途。",
+  "chat.usesNotReady": "JEI 尚未就绪，无法打开物品用途。",
+  "chat.usesNotFound": "JEI 中没有找到该物品的用途。"
 }

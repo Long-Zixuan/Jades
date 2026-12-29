@@ -156,5 +156,11 @@
   "row.showId": "Show block / entity ID",
   "home.springGreeting": "Happy Spring Festival",
   "row.translateModNames": "Translate mod names",
-  "mod.minecraft": "Minecraft"
+  "mod.minecraft": "Minecraft",
+  "row.keyUses": "Open JEI uses",
+  "chat.usesNoTarget": "The current target has no item with uses to view.",
+  "chat.usesJeiMissing": "Install the Just Enough Items for Bedrock mod to view item uses.",
+  "chat.usesUnsupported": "This JEI-Bedrock version is not supported; cannot open item uses.",
+  "chat.usesNotReady": "JEI is not ready yet; cannot open item uses.",
+  "chat.usesNotFound": "JEI has no uses for this item."
 }
