@@ -543,6 +543,12 @@ std::string localizedBlockName(Block const& block, ItemStack const& iconStack, b
 }
 
 std::string localizedActorName(Actor const& actor, std::string const& typeName) {
+    // A name tag replaces the species name entirely. Bedrock returns an empty
+    // tag for unnamed entities, so a non-empty cleaned tag is the custom name.
+    if (std::string customName = cleanText(actor.getNameTag()); !customName.empty()) {
+        return customName;
+    }
+
     std::string name = cleanText(actor.getEntityLocNameString());
     if (name.empty() || looksLikeTranslationKey(name)) {
         name = translateGameKey(name);
