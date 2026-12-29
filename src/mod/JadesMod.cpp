@@ -14,7 +14,10 @@
 #include "ui/KeyNames.h"
 #include "ui/SettingsScreen.h"
 
+#include "ll/api/command/CommandHandle.h"
+#include "ll/api/command/CommandRegistrar.h"
 #include "ll/api/event/EventBus.h"
+#include "ll/api/event/command/ClientCommandRegisterEvent.h"
 #include "ll/api/event/input/KeyInputEvent.h"
 #include "ll/api/event/input/MouseInputEvent.h"
 #include "ll/api/event/render/UIRenderEvent.h"
@@ -24,6 +27,8 @@
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/deps/input/HIDController.h"
 #include "mc/deps/input/Keyboard.h"
+#include "mc/server/commands/CommandOrigin.h"
+#include "mc/server/commands/CommandOutput.h"
 
 #include <atomic>
 #include <exception>
@@ -32,12 +37,22 @@
 
 namespace jades {
 
+enum class JadesSettingsAction {
+    open,
+    reset,
+};
+
+struct JadesSettingsCommandParam {
+    JadesSettingsAction action;
+};
+
 namespace {
 
 #if defined(JADES_CLIENT)
 ll::event::ListenerPtr g_renderListener;
 ll::event::ListenerPtr g_keyListener;
 ll::event::ListenerPtr g_mouseListener;
+ll::event::ListenerPtr g_commandListener;
 bool                   g_hudVisible    = true;
 bool                   g_toggleKeyHeld = false;
 std::atomic<bool>      g_toggleRequested{false};
@@ -45,6 +60,35 @@ bool                   g_recipeKeyHeld = false;
 std::atomic<bool>      g_recipeRequested{false};
 bool                   g_usesKeyHeld = false;
 std::atomic<bool>      g_usesRequested{false};
+
+void registerClientCommands() {
+    auto& command = ll::command::CommandRegistrar::getClientInstance().getOrCreateCommand(
+        "jades",
+        "Jades settings commands",
+        CommandPermissionLevel::Any,
+        CommandFlagValue::NotCheat
+    );
+    command.overload<JadesSettingsCommandParam>()
+        .text("settings")
+        .required("action")
+        .execute([](CommandOrigin const&, CommandOutput& output, JadesSettingsCommandParam const& params) {
+            switch (params.action) {
+            case JadesSettingsAction::open:
+                if (!ui::openSettingsFromCommand()) {
+                    output.error(i18n::tr("command.settings.clientUnavailable"));
+                }
+                break;
+            case JadesSettingsAction::reset:
+                config::resetCurrentProfile();
+                output.success(i18n::tr("command.settings.resetDone"));
+                break;
+            }
+        });
+}
+
+void onClientCommandRegister(ll::event::command::ClientCommandRegisterEvent&) {
+    registerClientCommands();
+}
 
 void sendChatMessage(LocalPlayer& player, char const* key) {
     player.sendMessage("§b[jades] §f" + i18n::tr(key));
@@ -219,6 +263,14 @@ void removeMouseListener() {
     g_mouseListener.reset();
 }
 
+void removeCommandListener() {
+    if (!g_commandListener) {
+        return;
+    }
+    ll::event::EventBus::getInstance().removeListener<ll::event::command::ClientCommandRegisterEvent>(g_commandListener);
+    g_commandListener.reset();
+}
+
 void removeRenderListener() {
     if (!g_renderListener) {
         return;
@@ -265,6 +317,9 @@ bool JadesMod::enable() {
     if (!g_mouseListener) {
         g_mouseListener = bus.emplaceListener<ll::event::input::MouseInputEvent>(&onMouseInput);
     }
+    if (!g_commandListener) {
+        g_commandListener = bus.emplaceListener<ll::event::command::ClientCommandRegisterEvent>(&onClientCommandRegister);
+    }
     i18n::initialize();
     config::loadSettings();
     ui::installSettingsScreen();
@@ -291,6 +346,7 @@ bool JadesMod::disable() {
     removeRenderListener();
     removeKeyListener();
     removeMouseListener();
+    removeCommandListener();
     ui::uninstallSettingsScreen();
     config::saveSettings();
     client::disableContainerPreview();
@@ -312,6 +368,7 @@ bool JadesMod::unload() {
     removeRenderListener();
     removeKeyListener();
     removeMouseListener();
+    removeCommandListener();
     ui::uninstallSettingsScreen();
     config::saveSettings();
     client::disableContainerPreview();

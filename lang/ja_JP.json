@@ -162,5 +162,7 @@
   "chat.usesJeiMissing": "用途を表示するには Just Enough Items for Bedrock MOD をインストールしてください。",
   "chat.usesUnsupported": "この JEI-Bedrock のバージョンは未対応のため、用途を開けません。",
   "chat.usesNotReady": "JEI の準備ができていないため、用途を開けません。",
-  "chat.usesNotFound": "このアイテムの用途は JEI に見つかりませんでした。"
+  "chat.usesNotFound": "このアイテムの用途は JEI に見つかりませんでした。",
+  "command.settings.resetDone": "設定をリセットしました。",
+  "command.settings.clientUnavailable": "設定を開けません: クライアントが利用できません。"
 }

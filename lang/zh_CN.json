@@ -168,5 +168,7 @@
   "chat.usesJeiMissing": "需安装Just Enough Items for Bedrock模组，才能查看物品用途。",
   "chat.usesUnsupported": "当前 JEI-Bedrock 版本不受支持，无法打开物品用途。",
   "chat.usesNotReady": "JEI 尚未就绪，无法打开物品用途。",
-  "chat.usesNotFound": "JEI 中没有找到该物品的用途。"
+  "chat.usesNotFound": "JEI 中没有找到该物品的用途。",
+  "command.settings.resetDone": "设置已重置。",
+  "command.settings.clientUnavailable": "无法打开设置界面：客户端不可用。"
 }

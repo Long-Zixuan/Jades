@@ -477,6 +477,13 @@ void drawSearchBox(render::HudGraphics& g, Rect const& r, std::string const& pla
 
 bool isSettingsOpen() { return gOpen; }
 
+bool openSettingsFromCommand() {
+    auto client = ll::service::getClientInstance();
+    if (!client) return false;
+    openSettings(*client);
+    return true;
+}
+
 void installSettingsScreen() {
     clearSettingsState();
     if (!gExitListener) {

@@ -13,6 +13,10 @@ void uninstallSettingsScreen();
 
 [[nodiscard]] bool isSettingsOpen();
 
+/// Opens the modal settings panel from a client command. Returns false when
+/// no ClientInstance is available.
+bool openSettingsFromCommand();
+
 /// Renders the modal settings panel. Returns without drawing when closed.
 void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client);
 

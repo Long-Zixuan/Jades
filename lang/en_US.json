@@ -162,5 +162,7 @@
   "chat.usesJeiMissing": "Install the Just Enough Items for Bedrock mod to view item uses.",
   "chat.usesUnsupported": "This JEI-Bedrock version is not supported; cannot open item uses.",
   "chat.usesNotReady": "JEI is not ready yet; cannot open item uses.",
-  "chat.usesNotFound": "JEI has no uses for this item."
+  "chat.usesNotFound": "JEI has no uses for this item.",
+  "command.settings.resetDone": "Settings have been reset.",
+  "command.settings.clientUnavailable": "Cannot open settings: the client is unavailable."
 }
