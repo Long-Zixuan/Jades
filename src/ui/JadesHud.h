@@ -15,4 +15,7 @@ void renderJadesHud(MinecraftUIRenderContext& context, ClientInstance& client, T
 /// Used by the settings screen as its live preview.
 void renderJadesPreview(MinecraftUIRenderContext& context, ClientInstance& client);
 
+/// Returns the card rectangle from the most recent renderJadesHud() call.
+[[nodiscard]] bool getLastJadesHudRect(int& x, int& y, int& width, int& height);
+
 } // namespace jades

@@ -29,9 +29,12 @@ struct Settings {
     bool animateSize       = true;
     bool enableFluids      = true;
 
-    std::string theme    = "dark";
-    std::string position = "center";
-    float       scale    = 1.0f;
+    std::string theme = "dark";
+    // positionX is a normalized screen anchor (0.5 = horizontally centered);
+    // positionY is the top edge in GUI units. Both are editable by dragging.
+    float positionX = 0.5f;
+    float positionY = 10.0f;
+    float scale     = 1.0f;
     float       opacity  = 1.0f;
     int         profile  = 0;
 
@@ -50,8 +53,5 @@ bool saveSettings();
 /// Switches between the four persistent configuration profiles (0-3).
 void switchProfile(int index);
 void resetCurrentProfile();
-
-std::vector<std::string> const& positionNames();
-std::string positionLabel(std::string const& id);
 
 } // namespace jades::config

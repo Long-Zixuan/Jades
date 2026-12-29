@@ -84,6 +84,12 @@ struct SizeAnimationState {
 
 SizeAnimationState gSizeAnimation;
 
+bool gHasLastHudRect = false;
+int  gLastHudX        = 0;
+int  gLastHudY        = 0;
+int  gLastHudW        = 0;
+int  gLastHudH        = 0;
+
 std::string displayNamespace(std::string value) {
     if (!value.empty() && value.front() >= 'a' && value.front() <= 'z') {
         value.front() = static_cast<char>(value.front() - 'a' + 'A');
@@ -466,19 +472,20 @@ void renderJadesHud(
         gSizeAnimation.currentH    = static_cast<float>(desiredH);
     }
 
-    // The HUD always sits at the top. The configurable axis is horizontal:
-    // centered (default), left-aligned or right-aligned.
-    int const topY = 10;
-    auto const xFor = [&](int width) {
-        if (cfg.position == "left") return 8;
-        if (cfg.position == "right") return std::max(8, screenW - width - 8);
-        return (screenW - width) / 2;
-    };
-    int const x = xFor(drawW);
-    int y = topY;
-    if (y + drawH > screenH - 4) {
-        y = std::max(4, screenH - drawH - 4);
-    }
+    // Default position is the original top-centered placement: the center
+    // anchor is 0.5 and the top edge is 10 GUI units. Dragging updates both.
+    int x = static_cast<int>(
+        std::floor(cfg.positionX * static_cast<float>(screenW) - static_cast<float>(drawW) * 0.5f)
+    );
+    int y = static_cast<int>(std::lround(cfg.positionY));
+    x = std::clamp(x, 0, std::max(0, screenW - drawW));
+    y = std::clamp(y, 0, std::max(0, screenH - drawH));
+
+    gHasLastHudRect = true;
+    gLastHudX        = x;
+    gLastHudY        = y;
+    gLastHudW        = drawW;
+    gLastHudH        = drawH;
 
     if (clipped) {
         g.pushClip(x, y, drawW, drawH);
@@ -496,6 +503,15 @@ void renderJadesHud(
         g.popClip();
     }
     g.flush();
+}
+
+bool getLastJadesHudRect(int& x, int& y, int& width, int& height) {
+    if (!gHasLastHudRect) return false;
+    x      = gLastHudX;
+    y      = gLastHudY;
+    width  = gLastHudW;
+    height = gLastHudH;
+    return true;
 }
 
 void renderJadesPreview(MinecraftUIRenderContext& context, ClientInstance& client) {

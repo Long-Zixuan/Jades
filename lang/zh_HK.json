@@ -10,7 +10,7 @@
   "row.showNamespace": "顯示來源模組",
   "row.profile": "配置檔案",
   "row.theme": "主題",
-  "row.position": "水平對齊",
+  "row.position": "位置",
   "row.opacity": "不透明度",
   "row.keyOpen": "開啟設定介面",
   "row.keyToggle": "顯示 / 隱藏 HUD",
@@ -147,5 +147,7 @@
   "row.keyRecipe": "開啟 JEI 合成表",
   "key.numpad3": "小鍵盤 3",
   "key.numpad": "小鍵盤 {}",
-  "key.unknown": "按鍵 {}"
+  "key.unknown": "按鍵 {}",
+  "action.adjust": "調整",
+  "position.hint": "滑鼠左鍵可以拖曳UI以調整位置，ESC儲存並且退出"
 }

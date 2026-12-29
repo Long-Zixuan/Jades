@@ -54,7 +54,7 @@ struct HitRegion {
     std::string action;
 };
 
-enum class Page { Home, ModSettings, PluginSettings };
+enum class Page { Home, ModSettings, PluginSettings, Position };
 
 enum class RowKind { Toggle, Cycle, Info, Action, Header, Keybind };
 
@@ -81,6 +81,12 @@ int         gMaxScroll     = 0;
 float       gMouseX        = 0.0f;
 float       gMouseY        = 0.0f;
 Rect        gSearchRect{};
+Rect        gPreviewRect{};
+bool        gPositionDragging = false;
+float       gDragOffsetX      = 0.0f;
+float       gDragOffsetY      = 0.0f;
+int         gScreenW          = 0;
+int         gScreenH          = 0;
 std::vector<HitRegion> gHits;
 ll::event::ListenerPtr gExitListener;
 bool                   gHookInstalled = false;
@@ -137,7 +143,7 @@ std::vector<UiRow> buildModRows(int tab) {
         break;
     case 1: {
         rows.push_back(cycleRow("theme", i18n::tr("row.theme"), themeLabel(cfg.theme)));
-        rows.push_back(cycleRow("position", i18n::tr("row.position"), config::positionLabel(cfg.position)));
+        rows.push_back(actionRow("action:position", i18n::tr("row.position"), i18n::tr("action.adjust")));
         int const opacityPct = static_cast<int>(cfg.opacity * 100.0f + 0.5f);
         rows.push_back(cycleRow("opacity", i18n::tr("row.opacity"), std::to_string(opacityPct) + "%"));
         rows.push_back(toggleRow("animateSize", i18n::tr("row.animateSize"), cfg.animateSize));
@@ -227,11 +233,10 @@ void applyRow(std::string_view key) {
         }
         cfg.opacity = static_cast<float>(next) / 100.0f;
     }
-    else if (key == "position") {
-        auto const& names = config::positionNames();
-        auto it = std::find(names.begin(), names.end(), cfg.position);
-        std::size_t index = it == names.end() ? 0 : static_cast<std::size_t>(it - names.begin());
-        cfg.position = names[(index + 1) % names.size()];
+    else if (key == "action:position") {
+        gPage            = Page::Position;
+        gPositionDragging = false;
+        return;
     } else if (key == "profile") {
         config::switchProfile((cfg.profile + 1) % 4);
         return;
@@ -283,10 +288,12 @@ char searchCharFromKey(int key) {
 }
 
 void clearSettingsState() {
-    gOpen          = false;
-    gPage          = Page::Home;
-    gTab           = 0;
-    gSearchFocused = false;
+    gOpen            = false;
+    gPage            = Page::Home;
+    gTab             = 0;
+    gSearchFocused   = false;
+    gPositionDragging = false;
+    gPreviewRect     = {};
     gBindingAction.clear();
     gSearch.clear();
     gScroll    = 0;
@@ -295,10 +302,12 @@ void clearSettingsState() {
 }
 
 void openSettings(ClientInstance& client) {
-    gOpen          = true;
-    gPage          = Page::Home;
-    gTab           = 0;
-    gSearchFocused = false;
+    gOpen            = true;
+    gPage            = Page::Home;
+    gTab             = 0;
+    gSearchFocused   = false;
+    gPositionDragging = false;
+    gPreviewRect     = {};
     gBindingAction.clear();
     gSearch.clear();
     gScroll    = 0;
@@ -312,8 +321,10 @@ void closeSettings(ClientInstance& client) {
 }
 
 void goHome() {
-    gPage          = Page::Home;
-    gSearchFocused = false;
+    gPage             = Page::Home;
+    gSearchFocused    = false;
+    gPositionDragging = false;
+    gPreviewRect      = {};
     gBindingAction.clear();
     gSearch.clear();
     gScroll    = 0;
@@ -475,6 +486,22 @@ bool handleSettingsKeyInput(ll::event::input::KeyInputEvent& event) {
         }
         return true;
     }
+    if (gPage == Page::Position) {
+        event.cancel();
+        if (event.isDown()) {
+            if (key == Keyboard::Escape) {
+                config::saveSettings();
+                gPositionDragging = false;
+                gPage             = Page::ModSettings;
+                gTab              = 1;
+            } else if (key == config::settingsConst().keyOpenSettings) {
+                config::saveSettings();
+                gPositionDragging = false;
+                if (client) closeSettings(*client);
+            }
+        }
+        return true;
+    }
     if (event.isDown()) {
         if (key == config::settingsConst().keyOpenSettings) {
             event.cancel();
@@ -523,6 +550,47 @@ void handleSettingsMouseInput(ll::event::input::MouseInputEvent& event) {
     gMouseX = x;
     gMouseY = y;
 
+    if (gPage == Page::Position) {
+        if (action == MouseAction::ActionMove) {
+            if (gPositionDragging && gPreviewRect.w > 0 && gPreviewRect.h > 0) {
+                int const maxX = std::max(0, gScreenW - gPreviewRect.w);
+                int const maxY = std::max(0, gScreenH - gPreviewRect.h);
+                int const nx   = std::clamp(
+                    static_cast<int>(std::lround(x - gDragOffsetX)),
+                    0,
+                    maxX
+                );
+                int const ny   = std::clamp(
+                    static_cast<int>(std::lround(y - gDragOffsetY)),
+                    0,
+                    maxY
+                );
+                auto& cfg = config::settings();
+                cfg.positionX = (static_cast<float>(nx) + static_cast<float>(gPreviewRect.w) * 0.5f)
+                              / static_cast<float>(std::max(1, gScreenW));
+                cfg.positionY = static_cast<float>(ny);
+            }
+            return;
+        }
+        if (action == MouseAction::ActionLeft) {
+            if (event.buttonData() == MouseAction::DataDown) {
+                event.cancel();
+                if (gPreviewRect.w > 0 && gPreviewRect.h > 0 && gPreviewRect.contains(x, y)) {
+                    gPositionDragging = true;
+                    gDragOffsetX      = x - static_cast<float>(gPreviewRect.x);
+                    gDragOffsetY      = y - static_cast<float>(gPreviewRect.y);
+                }
+            } else if (event.buttonData() == MouseAction::DataUp) {
+                gPositionDragging = false;
+            }
+            return;
+        }
+        if (action == MouseAction::ActionWheel) {
+            event.cancel();
+        }
+        return;
+    }
+
     if (action == MouseAction::ActionMove) return;
     if (action == MouseAction::ActionWheel) {
         event.cancel();
@@ -552,8 +620,31 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     int const sw = g.screenWidth();
     int const sh = g.screenHeight();
     if (sw < 160 || sh < 120) return;
+    gScreenW = sw;
+    gScreenH = sh;
 
     gHits.clear();
+
+    if (gPage == Page::Position) {
+        // The world is the background here: draw no dim layer and no settings
+        // chrome, only the real HUD card and the bottom instruction line.
+        gPreviewRect = {};
+        renderJadesPreview(context, client);
+        int px = 0, py = 0, pw = 0, ph = 0;
+        if (getLastJadesHudRect(px, py, pw, ph)) {
+            gPreviewRect = Rect{px, py, pw, ph};
+        }
+        std::string const hint = i18n::tr("position.hint");
+        float             hintScale = 0.85f;
+        int               hintW     = g.stringWidth(hint, hintScale);
+        if (hintW > sw - 16 && hintW > 0) {
+            hintScale *= static_cast<float>(sw - 16) / static_cast<float>(hintW);
+            hintW = g.stringWidth(hint, hintScale);
+        }
+        g.drawString(hint, (sw - hintW) / 2, sh - 20, 0xFFFFFFFFu, true, hintScale);
+        g.flush();
+        return;
+    }
 
     // Dim the world and show the real in-game tooltip preview on subpages.
     g.fill(0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh), gPage == Page::Home ? 0x99000000u : 0xA0080A12u);

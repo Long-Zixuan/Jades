@@ -1,7 +1,5 @@
 #include "config/Settings.h"
 
-#include "i18n/Language.h"
-
 #include "ll/api/mod/NativeMod.h"
 
 #include "mc/deps/input/Keyboard.h"
@@ -9,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -91,7 +90,8 @@ nlohmann::json toJson(Settings const& s) {
     j["animateSize"]         = s.animateSize;
     j["enableFluids"]        = s.enableFluids;
     j["theme"]               = s.theme;
-    j["position"]            = s.position;
+    j["positionX"]           = s.positionX;
+    j["positionY"]           = s.positionY;
     j["scale"]               = s.scale;
     j["opacity"]             = s.opacity;
     j["keyOpenSettings"]    = s.keyOpenSettings;
@@ -128,16 +128,30 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "animateSize", next.animateSize);
     readValue(j, "enableFluids", next.enableFluids);
     readValue(j, "theme", next.theme);
-    readValue(j, "position", next.position);
+    bool const hasPositionX = j.contains("positionX");
+    bool const hasPositionY = j.contains("positionY");
+    readValue(j, "positionX", next.positionX);
+    readValue(j, "positionY", next.positionY);
     readValue(j, "scale", next.scale);
     readValue(j, "opacity", next.opacity);
     readValue(j, "keyOpenSettings", next.keyOpenSettings);
     readValue(j, "keyToggleHud", next.keyToggleHud);
     readValue(j, "keyOpenRecipes", next.keyOpenRecipes);
     next.profile = std::clamp(next.profile, 0, 3);
-    if (next.position == "top" || next.position == "bottom") next.position = "center";
-    if (next.position != "left" && next.position != "right" && next.position != "center") next.position = "center";
-    next.scale   = std::clamp(next.scale, 0.55f, 1.6f);
+    if (!hasPositionX && !hasPositionY) {
+        // Migrate the previous center/left/right alignment setting.
+        std::string legacyPosition = "center";
+        if (j.contains("position") && j["position"].is_string()) {
+            try { legacyPosition = j["position"].get<std::string>(); } catch (...) {}
+        }
+        if (legacyPosition == "left") next.positionX = 0.0f;
+        else if (legacyPosition == "right") next.positionX = 1.0f;
+    }
+    if (!std::isfinite(next.positionX)) next.positionX = 0.5f;
+    if (!std::isfinite(next.positionY)) next.positionY = 10.0f;
+    next.positionX = std::clamp(next.positionX, 0.0f, 1.0f);
+    next.positionY = std::clamp(next.positionY, 0.0f, 10000.0f);
+    next.scale     = std::clamp(next.scale, 0.55f, 1.6f);
     next.opacity = std::clamp(next.opacity, 0.2f, 1.0f);
     auto validKey = [](int key) { return key > 0 && key < Keyboard::Count && key != Keyboard::Escape; };
     if (!validKey(next.keyOpenSettings)) next.keyOpenSettings = 96;
@@ -204,17 +218,6 @@ void resetCurrentProfile() {
     gSettings         = Settings{};
     gSettings.profile = profile;
     saveSettings();
-}
-
-std::vector<std::string> const& positionNames() {
-    static std::vector<std::string> const names{"center", "left", "right"};
-    return names;
-}
-
-std::string positionLabel(std::string const& id) {
-    if (id == "left") return i18n::tr("position.left");
-    if (id == "right") return i18n::tr("position.right");
-    return i18n::tr("position.center");
 }
 
 } // namespace jades::config

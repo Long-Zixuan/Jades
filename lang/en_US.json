@@ -10,7 +10,7 @@
   "row.showNamespace": "Show source mod",
   "row.profile": "Config profile",
   "row.theme": "Theme",
-  "row.position": "Horizontal alignment",
+  "row.position": "Position",
   "row.opacity": "Opacity",
   "row.keyOpen": "Open settings",
   "row.keyToggle": "Show / hide HUD",
@@ -147,5 +147,7 @@
   "row.keyRecipe": "Open JEI recipes",
   "key.numpad3": "Numpad 3",
   "key.numpad": "Numpad {}",
-  "key.unknown": "Key {}"
+  "key.unknown": "Key {}",
+  "action.adjust": "Adjust",
+  "position.hint": "Hold the left mouse button and drag the UI to adjust its position. Press ESC to save and exit."
 }
