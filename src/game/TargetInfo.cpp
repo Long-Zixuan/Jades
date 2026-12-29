@@ -570,6 +570,23 @@ std::string localizedActorName(Actor const& actor, std::string const& typeName) 
 }
 
 
+bool isAvatarEasterEggTarget(Actor const& actor, std::string const& typeName) {
+    if (typeName == "minecraft:player" || actor.isPlayer()) {
+        try {
+            if (auto const* player = static_cast<Player const*>(&actor)) {
+                std::string actualName = cleanText(player->mName.get());
+                if (!actualName.empty()) return actualName == "LagingWarior";
+            }
+        } catch (...) {
+        }
+        return cleanText(actor.getNameTag()) == "LagingWarior";
+    }
+    if (typeName == "minecraft:villager" || typeName == "minecraft:villager_v2") {
+        return cleanText(actor.getNameTag()) == "LoongLy";
+    }
+    return false;
+}
+
 std::string romanEffectLevel(int amplifier) {
     static constexpr std::array<std::string_view, 10> kRoman{
         "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
@@ -1067,6 +1084,7 @@ TargetInfo queryTarget(ClientInstance& client) {
         info.posZ         = static_cast<int>(std::floor(actor->getPosition().z));
         info.modNamespace = namespaceOf(id);
         info.name         = localizedActorName(*actor, id);
+        info.hasAvatarIcon = isAvatarEasterEggTarget(*actor, id);
         info.health       = actor->getHealth();
         info.maxHealth    = actor->getMaxHealth();
         appendEntityExtras(info, *actor);

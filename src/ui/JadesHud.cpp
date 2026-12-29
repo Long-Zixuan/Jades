@@ -4,6 +4,7 @@
 #include "game/TargetInfo.h"
 #include "render/HudGraphics.h"
 #include "ui/PixelIcons.h"
+#include "ui/EasterEggAvatar.h"
 #include "ui/SpringFestival.h"
 
 #include "config/Settings.h"
@@ -56,6 +57,9 @@ constexpr int   kEntityNameY       = 3;
 constexpr int   kEntityHeartX      = 4;
 constexpr int   kEntityHealthY     = 14;
 constexpr int   kEntityNamespaceY  = 25;
+constexpr int   kEntityAvatarX      = 4;
+constexpr int   kEntityAvatarY      = 4;
+constexpr int   kEntityAvatarInset  = 21;
 
 constexpr int kContainerChestIconX = 8;
 constexpr int kContainerChestIconY = 7;
@@ -256,26 +260,55 @@ int blockCardWidth(render::HudGraphics& g, TargetInfo const& target) {
     return std::min(desired, maxW);
 }
 
+void drawEasterEggAvatar(render::HudGraphics& g, int x, int y) {
+    int const size = ui::kEasterEggAvatarSize;
+    for (int row = 0; row < size; ++row) {
+        int start = 0;
+        while (start < size) {
+            std::uint32_t const color = ui::kEasterEggAvatarPixels[static_cast<std::size_t>(row * size + start)];
+            int end = start + 1;
+            while (end < size
+                   && ui::kEasterEggAvatarPixels[static_cast<std::size_t>(row * size + end)] == color) {
+                ++end;
+            }
+            if ((color >> 24) != 0) {
+                g.fill(
+                    static_cast<float>(x + start),
+                    static_cast<float>(y + row),
+                    static_cast<float>(x + end),
+                    static_cast<float>(y + row + 1),
+                    color
+                );
+            }
+            start = end;
+        }
+    }
+}
+
 int entityCardWidth(render::HudGraphics& g, TargetInfo const& target) {
     auto const& cfg = config::settingsConst();
     std::string const healthText =
         std::to_string(std::max(0, target.health)) + "/" + std::to_string(std::max(0, target.maxHealth));
+    bool const hasAvatar = target.hasAvatarIcon;
+    int const  textX     = kEntityTextX + (hasAvatar ? kEntityAvatarInset : 0);
+    int const  heartX    = kEntityHeartX + (hasAvatar ? kEntityAvatarInset : 0);
+    int const  minWidth  = hasAvatar ? kBlockMinWidth : kEntityMinWidth;
     int const healthW = cfg.showHealth ? g.stringWidth(healthText, 1.0f) : 0;
     int const nameW   = g.stringWidth(target.name, 1.0f);
     int const nsW     = cfg.showNamespace ? g.stringWidth(displayNamespace(target.modNamespace), kNamespaceScaleF) : 0;
     int const idW     = idLineVisible(target) ? g.stringWidth(target.typeId, kIdScaleF) : 0;
     int const extraW  = extraLinesWidth(g, target);
 
-    int const healthEnd = kEntityHeartX + 9 + 3 + healthW;
+    int const healthEnd = heartX + 9 + 3 + healthW;
     int const desired = std::max({
-        kEntityMinWidth,
+        minWidth,
         cfg.showHealth ? healthEnd + 4 : 0,
-        kEntityTextX + nameW + 4,
-        cfg.showNamespace ? kEntityTextX + nsW + 4 : 0,
-        idW > 0 ? kEntityTextX + idW + 4 : 0,
+        textX + nameW + 4,
+        cfg.showNamespace ? textX + nsW + 4 : 0,
+        idW > 0 ? textX + idW + 4 : 0,
         extraW > 0 ? extraW + 10 : 0,
     });
-    int const maxW = std::max(kEntityMinWidth, g.screenWidth() - 16);
+    int const maxW = std::max(minWidth, g.screenWidth() - 16);
     return std::min(desired, maxW);
 }
 
@@ -368,24 +401,30 @@ void drawEntityCard(render::HudGraphics& g, int x, int y, int w, int h, TargetIn
 
     drawReferencePanel(g, x, y, w, h, theme);
 
+    bool const hasAvatar = target.hasAvatarIcon;
+    int const  textX     = kEntityTextX + (hasAvatar ? kEntityAvatarInset : 0);
+    int const  heartX    = kEntityHeartX + (hasAvatar ? kEntityAvatarInset : 0);
+    if (hasAvatar) {
+        drawEasterEggAvatar(g, x + kEntityAvatarX, y + kEntityAvatarY);
+    }
     if (cfg.showHealth) {
-        ui::drawHeart(g, static_cast<float>(x + kEntityHeartX), static_cast<float>(y + kEntityHealthY), 1.0f);
+        ui::drawHeart(g, static_cast<float>(x + heartX), static_cast<float>(y + kEntityHealthY), 1.0f);
     }
 
-    std::string const shownName = fitText(g, target.name, w - kEntityTextX - 4, 1.0f);
-    std::string const shownNs   = fitText(g, nsText, w - kEntityTextX - 4, kNamespaceScaleF);
-    std::string const shownHealth = fitText(g, healthText, std::max(0, w - (kEntityHeartX + 12) - 3), 1.0f);
-    std::string const formattedNs = std::string("\xC2\xA7o") + shownNs;
+    std::string const shownName = fitText(g, target.name, w - textX - 4, 1.0f);
+    std::string const shownNs   = fitText(g, nsText, w - textX - 4, kNamespaceScaleF);
+    std::string const shownHealth = fitText(g, healthText, std::max(0, w - (heartX + 12) - 3), 1.0f);
+    std::string const formattedNs = std::string("Â§o") + shownNs;
 
-    g.drawString(shownName, x + kEntityTextX, y + kEntityNameY, theme.textPrimary, theme.shadow, 1.0f);
+    g.drawString(shownName, x + textX, y + kEntityNameY, theme.textPrimary, theme.shadow, 1.0f);
     if (cfg.showHealth) {
-        g.drawString(shownHealth, x + kEntityHeartX + 9 + 3, y + kEntityHealthY, theme.textPrimary, theme.shadow, 1.0f);
+        g.drawString(shownHealth, x + heartX + 9 + 3, y + kEntityHealthY, theme.textPrimary, theme.shadow, 1.0f);
     }
     bool const showIdLine = idLineVisible(target);
     if (showIdLine) {
         g.drawString(
-            fitText(g, target.typeId, w - kEntityTextX - 4, kIdScaleF),
-            x + kEntityTextX,
+            fitText(g, target.typeId, w - textX - 4, kIdScaleF),
+            x + textX,
             y + kEntityNamespaceY,
             kTextId,
             theme.shadow,
@@ -394,7 +433,7 @@ void drawEntityCard(render::HudGraphics& g, int x, int y, int w, int h, TargetIn
     }
     if (cfg.showNamespace) {
         int const nsY = kEntityNamespaceY + ((showIdLine && cfg.showNamespace) ? kIdLineStep : 0);
-        g.drawString(formattedNs, x + kEntityTextX, y + nsY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
+        g.drawString(formattedNs, x + textX, y + nsY, theme.textNamespace, theme.shadow, kNamespaceScaleF);
     }
     if (!target.extraLines.empty()) {
         drawExtraLines(g, x, y + entityBaseHeight(target) + 1, w, target, theme);

@@ -59,6 +59,7 @@ struct TargetInfo {
     bool      canHarvest = true;
 
     bool      hasItemIcon = false;
+    bool      hasAvatarIcon = false;
     ItemStack iconStack{};
 
     bool                       hasContainer = false;
