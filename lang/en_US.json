@@ -137,5 +137,10 @@
   "instrument.25": "Piglin",
   "instrument.26": "None",
   "common.unknown": "Unknown",
-  "brand.name": "Jades🔍"
+  "brand.name": "Jades🔍",
+  "chat.recipeNoTarget": "The current target has no item with a recipe to view.",
+  "chat.recipeJeiMissing": "JEI-Bedrock was not found; cannot open recipes.",
+  "chat.recipeUnsupported": "This JEI-Bedrock version is not supported; cannot open recipes.",
+  "chat.recipeNotReady": "JEI is not ready yet; cannot open recipes.",
+  "chat.recipeNotFound": "JEI has no recipes for this item."
 }

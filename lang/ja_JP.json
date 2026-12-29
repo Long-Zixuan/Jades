@@ -137,5 +137,10 @@
   "instrument.24": "ウィザースケルトン",
   "instrument.25": "ピグリン",
   "instrument.26": "なし",
-  "brand.name": "翡翠🔍"
+  "brand.name": "翡翠🔍",
+  "chat.recipeNoTarget": "現在の対象にはレシピを表示できるアイテムがありません。",
+  "chat.recipeJeiMissing": "JEI-Bedrock が見つからないため、レシピを開けません。",
+  "chat.recipeUnsupported": "この JEI-Bedrock のバージョンは未対応のため、レシピを開けません。",
+  "chat.recipeNotReady": "JEI の準備ができていないため、レシピを開けません。",
+  "chat.recipeNotFound": "このアイテムのレシピは JEI に見つかりませんでした。"
 }

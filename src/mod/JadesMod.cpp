@@ -9,6 +9,7 @@
 #include "config/Settings.h"
 #include "i18n/Language.h"
 #include "game/TargetInfo.h"
+#include "jei/JeiIntegration.h"
 #include "ui/JadesHud.h"
 #include "ui/SettingsScreen.h"
 
@@ -39,6 +40,44 @@ ll::event::ListenerPtr g_mouseListener;
 bool                   g_hudVisible    = true;
 bool                   g_toggleKeyHeld = false;
 std::atomic<bool>      g_toggleRequested{false};
+bool                   g_recipeKeyHeld = false;
+std::atomic<bool>      g_recipeRequested{false};
+
+void sendChatMessage(LocalPlayer& player, char const* key) {
+    player.sendMessage("§b[jades] §f" + i18n::tr(key));
+}
+
+void handleRecipeRequest(ClientInstance& client) {
+    auto* player = client.getLocalPlayer();
+    if (player == nullptr) return;
+    if (!client.isInWorldAndNotShowingAnyMenuScreens()) return;
+
+    TargetInfo const target = queryTarget(client);
+    if (!target.valid() || target.iconStack.isNull() || !target.iconStack.mItem) {
+        sendChatMessage(*player, "chat.recipeNoTarget");
+        return;
+    }
+
+    auto const result = jei::showRecipes(target.iconStack);
+    switch (result) {
+    case jei::RecipeLookupResult::Ok:
+        player->openInventory();
+        break;
+    case jei::RecipeLookupResult::JeiMissing:
+        sendChatMessage(*player, "chat.recipeJeiMissing");
+        break;
+    case jei::RecipeLookupResult::UnsupportedVersion:
+        sendChatMessage(*player, "chat.recipeUnsupported");
+        break;
+    case jei::RecipeLookupResult::RuntimeNotReady:
+        sendChatMessage(*player, "chat.recipeNotReady");
+        break;
+    case jei::RecipeLookupResult::ItemNotFound:
+    case jei::RecipeLookupResult::NoRecipes:
+        sendChatMessage(*player, "chat.recipeNotFound");
+        break;
+    }
+}
 
 void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
     try {
@@ -68,6 +107,9 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
         if (ui::isSettingsOpen()) {
             ui::renderSettings(event.uiRenderContext(), *client);
             return;
+        }
+        if (g_recipeRequested.exchange(false, std::memory_order_acq_rel)) {
+            handleRecipeRequest(*client);
         }
         if (!g_hudVisible) {
             return;
@@ -115,22 +157,34 @@ void onKeyInput(ll::event::input::KeyInputEvent& event) {
     if (ui::handleSettingsKeyInput(event)) {
         return;
     }
-    if (event.keyCode() != Keyboard::Numpad1) {
+    if (event.keyCode() == Keyboard::Numpad1) {
+        // React to the Down edge only. Holding NumPad1 generates Down repeats that
+        // must not flicker the HUD; the Up event rearms the toggle.
+        bool const down = event.isDown();
+        if (down == g_toggleKeyHeld) {
+            return;
+        }
+        g_toggleKeyHeld = down;
+        if (!down || event.controller().mTextboxIsFocused) {
+            return;
+        }
+
+        g_toggleRequested.store(true, std::memory_order_release);
         return;
     }
 
-    // React to the Down edge only. Holding NumPad1 generates Down repeats that
-    // must not flicker the HUD; the Up event rearms the toggle.
-    bool const down = event.isDown();
-    if (down == g_toggleKeyHeld) {
+    if (event.keyCode() != Keyboard::Numpad3) {
         return;
     }
-    g_toggleKeyHeld = down;
+    bool const down = event.isDown();
+    if (down == g_recipeKeyHeld) {
+        return;
+    }
+    g_recipeKeyHeld = down;
     if (!down || event.controller().mTextboxIsFocused) {
         return;
     }
-
-    g_toggleRequested.store(true, std::memory_order_release);
+    g_recipeRequested.store(true, std::memory_order_release);
 }
 
 void onMouseInput(ll::event::input::MouseInputEvent& event) { ui::handleSettingsMouseInput(event); }
@@ -195,6 +249,8 @@ bool JadesMod::enable() {
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
+    g_recipeKeyHeld = false;
+    g_recipeRequested.store(false, std::memory_order_release);
     client::enableContainerPreview();
 #endif
     server::enableContainerServer();
@@ -217,6 +273,8 @@ bool JadesMod::disable() {
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
+    g_recipeKeyHeld = false;
+    g_recipeRequested.store(false, std::memory_order_release);
 #endif
     server::disableContainerServer();
     getSelf().getLogger().info("jades disabled.");
@@ -234,6 +292,8 @@ bool JadesMod::unload() {
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
+    g_recipeKeyHeld = false;
+    g_recipeRequested.store(false, std::memory_order_release);
 #endif
     server::disableContainerServer();
     return true;
