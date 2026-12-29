@@ -35,7 +35,7 @@
   "row.showVillager": "村民职业",
   "row.showHorse": "马匹属性",
   "plugins.thirdParty": "第三方: {}",
-  "home.subtitle": "Jades是一款免费的开源模组",
+  "home.subtitle": "珏🔍 是一款免费的开源模组",
   "button.modSettings": "模组设置",
   "button.pluginSettings": "插件设置",
   "button.done": "完成",
@@ -136,5 +136,6 @@
   "instrument.24": "凋灵骷髅",
   "instrument.25": "猪灵",
   "instrument.26": "无",
-  "common.unknown": "未知"
+  "common.unknown": "未知",
+  "brand.name": "珏🔍"
 }

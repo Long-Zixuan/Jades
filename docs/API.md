@@ -1,11 +1,13 @@
-# Jades 扩展 API
+# 珏扩展 API
 
-其他 LeviLamina 客户端模组可以通过 `jades.dll` 导出的 C 函数，为 Jades 的方块/实体提示卡**替换图标**、**在卡片底部追加文本行**，并让自己的 Provider 出现在 `Numpad0 → 插件设置` 中。
+**简体中文** | [English](API_en.md) | [繁體中文（台灣）](API_zh_TW.md) | [繁體中文（香港）](API_zh_HK.md) | [日本語](API_ja.md) | [README](../README_zh.md)
+
+其他 LeviLamina 客户端模组可以通过 `jades.dll` 导出的 C 函数，为珏的方块/实体提示卡**替换图标**、**在卡片底部追加文本行**，并让自己的 Provider 出现在 `Numpad0 → 插件设置` 中。
 
 ## 特性概览
 
 - 不需要链接 `jades.lib`，头文件会动态查找已加载的 `jades.dll`。
-- 未安装 Jades 时 `available()` 返回 false，调用方可以安全跳过。
+- 未安装珏时 `available()` 返回 false，调用方可以安全跳过。
 - 一个 Provider 可以只添加文本、只替换图标，或两者都做。
 - 支持按方块/实体 ID 过滤目标。
 - Provider 按 `priority` 排序；数值越小越靠前。
@@ -130,7 +132,7 @@ bool MyMod::disable() {
 ## 行为与限制
 
 - API 只支持方块和实体；没有流体目标 Provider。
-- 第三方追加的行统一排在 Jades 内置信息行之后；`priority` 只决定这些第三方行之间的顺序。
+- 第三方追加的行统一排在珏内置信息行之后；`priority` 只决定这些第三方行之间的顺序。
 - 每行最多 256 字节，单张提示卡最多保留 64 条额外行，超出部分会被丢弃。
 - 文本可直接包含 `§` 格式代码（例如 `§e金色方块`），由 HUD 字体渲染器解析。
 - Provider 注册状态只保存在内存中；设置界面里的开关在当前进程内有效，重启后恢复为 `enabled_by_default`。

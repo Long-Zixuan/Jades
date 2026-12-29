@@ -505,7 +505,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
 
     if (gPage == Page::Home) {
         int const titleScale = 2;
-        std::string const title = "Jades";
+        std::string const title = i18n::tr("brand.name");
         int const titleW = g.stringWidth(title, 2.0f);
         g.drawString(title, (sw - titleW) / 2, sh / 3 - 20, 0xFFFFFFFFu, true, 2.0f);
         std::string const subtitle = i18n::tr("home.subtitle");
