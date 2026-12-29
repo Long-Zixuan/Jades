@@ -2,9 +2,8 @@
 
 namespace jades::ui {
 
-/// True from Chinese New Year's Eve (lunar month 12 last day, including a
-/// 29-day month) through the Lantern Festival (lunar month 1 day 15).
-/// Uses the Windows ChineseLunar calendar in China Standard Time.
+/// True from Chinese New Year's Eve through the Lantern Festival for
+/// 2026-2036, using the local computer date and a built-in table.
 [[nodiscard]] bool isSpringFestivalSeason();
 
 } // namespace jades::ui

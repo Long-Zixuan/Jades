@@ -2,66 +2,58 @@
 
 #include <windows.h>
 
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Globalization.h>
-
-#include <chrono>
-#include <mutex>
+#include <array>
 
 namespace jades::ui {
 
+namespace {
+
+struct SpringFestivalDate {
+    int year;
+    int month;
+    int day;
+};
+
+// Gregorian dates of Chinese New Year (lunar 1/1), 2026-2036.
+constexpr std::array<SpringFestivalDate, 11> kSpringFestivalDates{{
+    {2026, 2, 17},
+    {2027, 2, 6},
+    {2028, 1, 26},
+    {2029, 2, 13},
+    {2030, 2, 3},
+    {2031, 1, 23},
+    {2032, 2, 11},
+    {2033, 1, 31},
+    {2034, 2, 19},
+    {2035, 2, 8},
+    {2036, 1, 28},
+}};
+
+// Days since 1970-01-01 in the proleptic Gregorian calendar.
+constexpr int daysFromCivil(int year, int month, int day) {
+    year -= month <= 2;
+    int const era = (year >= 0 ? year : year - 399) / 400;
+    int const yoe = year - era * 400;
+    int const doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    int const doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+} // namespace
+
 bool isSpringFestivalSeason() {
-    static std::mutex                       mutex;
-    static std::chrono::steady_clock::time_point nextCheck{};
-    static bool                             cached = false;
+    SYSTEMTIME local{};
+    GetLocalTime(&local);
+    int const today = daysFromCivil(local.wYear, local.wMonth, local.wDay);
 
-    auto const now = std::chrono::steady_clock::now();
-    std::lock_guard lock(mutex);
-    if (now < nextCheck) return cached;
-    nextCheck = now + std::chrono::minutes(1);
-    cached    = false;
-
-    try {
-        static std::once_flag apartmentInit;
-        std::call_once(apartmentInit, [] {
-            try {
-                winrt::init_apartment(winrt::apartment_type::multi_threaded);
-            } catch (...) {
-                // The game may already have initialized COM in another mode.
-            }
-        });
-
-        using winrt::Windows::Globalization::Calendar;
-        Calendar calendar{};
-        using winrt::Windows::Globalization::CalendarIdentifiers;
-        calendar.ChangeCalendarSystem(CalendarIdentifiers::ChineseLunar());
-        try {
-            calendar.ChangeTimeZone(L"China Standard Time");
-        } catch (...) {
-            // Newer Windows builds may only accept the IANA identifier.
-            try { calendar.ChangeTimeZone(L"Asia/Shanghai"); } catch (...) {}
-        }
-        calendar.SetDateTime(winrt::clock::now());
-
-        int const lunarMonth = calendar.Month();
-        int const lunarDay   = calendar.Day();
-
-        // Lantern Festival is the 15th day of the first lunar month.
-        if (lunarMonth == 1 && lunarDay >= 1 && lunarDay <= 15) {
-            cached = true;
-            return cached;
-        }
-
-        // New Year's Eve can be lunar 12/29 or 12/30. The next day being
-        // 1/1 identifies it without assuming which month length this year has.
-        if (lunarMonth == 12 && lunarDay >= 29) {
-            calendar.AddDays(1);
-            cached = calendar.Month() == 1 && calendar.Day() == 1;
-        }
-    } catch (...) {
-        cached = false;
+    for (auto const& date : kSpringFestivalDates) {
+        if (date.year != local.wYear) continue;
+        int const newYear = daysFromCivil(date.year, date.month, date.day);
+        // Start on New Year's Eve (the day immediately before lunar 1/1,
+        // whether it is lunar 12/29 or 12/30), end on Lantern Festival (1/15).
+        return today >= newYear - 1 && today <= newYear + 14;
     }
-    return cached;
+    return false;
 }
 
 } // namespace jades::ui
