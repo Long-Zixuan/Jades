@@ -2,6 +2,7 @@
 
 #include "api/JadesProvider.h"
 #include "config/Settings.h"
+#include "game/ItemStackUtil.h"
 #include "i18n/Language.h"
 #include "render/HudGraphics.h"
 #include "ui/JadesHud.h"
@@ -20,6 +21,7 @@
 #include "mc/deps/input/HIDController.h"
 #include "mc/deps/input/Keyboard.h"
 #include "mc/deps/input/MouseAction.h"
+#include "mc/world/item/ItemStack.h"
 
 #include <algorithm>
 #include <array>
@@ -30,8 +32,10 @@
 #include <vector>
 
 #include <windows.h>
+#include <shellapi.h>
 
 #pragma comment(lib, "user32")
+#pragma comment(lib, "shell32")
 
 namespace jades::ui {
 
@@ -276,6 +280,37 @@ void drawStoneButton(render::HudGraphics& g, Rect const& r, std::string const& t
     g.drawString(shownText, r.x + (r.w - textW) / 2, r.y + (r.h - lineH) / 2 + 1, textColor, true, scale);
 }
 
+bool birthdayAge(int& outAge) {
+    SYSTEMTIME local{};
+    GetLocalTime(&local);
+    if (local.wMonth != 4 || local.wDay != 4) return false;
+    outAge = std::max(0, static_cast<int>(local.wYear) - 2004);
+    return true;
+}
+
+void drawBirthdayButton(render::HudGraphics& g, Rect const& r, bool hovered, int age) {
+    drawStoneButton(g, r, "", hovered);
+    ItemStack cake{};
+    cake.reinit("minecraft:cake", 1, 0);
+    clearPickupAnimation(cake);
+    bool const hasCake = !cake.isNull() && static_cast<bool>(cake.mItem);
+    int const scale = 12;
+    int const gap   = hasCake ? 4 : 0;
+    std::string const label = ":" + std::to_string(age);
+    float const textScale = 0.85f;
+    int const textW = g.stringWidth(label, textScale);
+    int const contentW = (hasCake ? scale : 0) + gap + textW;
+    int const startX = r.x + (r.w - contentW) / 2;
+    if (hasCake) g.renderItem(cake, static_cast<float>(startX), static_cast<float>(r.y + (r.h - scale) / 2), 0.75f);
+    int const lineH = static_cast<int>(std::ceil(10.0f * textScale));
+    g.drawString(label, startX + (hasCake ? scale + gap : 0), r.y + (r.h - lineH) / 2 + 1, 0xFFFFFFFFu, true, textScale);
+}
+
+void openBirthdayLinks() {
+    ShellExecuteW(nullptr, L"open", L"https://www.loongly.me/html/clock.html", nullptr, nullptr, SW_SHOWNORMAL);
+    ShellExecuteW(nullptr, L"open", L"https://www.loongly.me/html/lain.html", nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 void drawSidebarFrame(render::HudGraphics& g, Rect const& r) {
     g.fill(static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), 0xCC12131Cu);
     g.fill(static_cast<float>(r.x + r.w - 1), static_cast<float>(r.y), static_cast<float>(r.x + r.w), static_cast<float>(r.y + r.h), 0xFF303347u);
@@ -362,6 +397,10 @@ void performAction(std::string const& action, ClientInstance& client) {
         gSearchFocused = false;
         gSearch.clear();
         gScroll = 0;
+        return;
+    }
+    if (action == "root:birthday") {
+        openBirthdayLinks();
         return;
     }
     if (action == "root:done" || action == "save_exit") {
@@ -687,6 +726,17 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         gHits.push_back(HitRegion{modBtn, "root:mod"});
         gHits.push_back(HitRegion{pluginBtn, "root:plugins"});
         gHits.push_back(HitRegion{doneBtn, "root:done"});
+
+        int birthdayYears = 0;
+        if (birthdayAge(birthdayYears)) {
+            int const eggW = std::min(160, sw - 16);
+            int const eggY = std::max(sh - 28, by + bh + 8 + bh + 6);
+            if (eggY + bh <= sh) {
+                Rect const birthdayBtn{sw / 2 - eggW / 2, eggY, eggW, bh};
+                drawBirthdayButton(g, birthdayBtn, birthdayBtn.contains(gMouseX, gMouseY), birthdayYears);
+                gHits.push_back(HitRegion{birthdayBtn, "root:birthday"});
+            }
+        }
         g.flush();
         return;
     }
