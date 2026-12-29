@@ -1,7 +1,7 @@
 {
     "name": "${modName}",
     "entry": "${modFile}",
-    "version": "0.1.1-beta",
+    "version": "0.1.2-beta",
     "type": "native",
     "platform": "${modPlatform}",
     "author":"LoongLy"

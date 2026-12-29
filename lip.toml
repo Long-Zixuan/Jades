@@ -1,10 +1,10 @@
 format = 4
 id = "github.com/Long-Zixuan/Jades"
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 
 [info]
 name = "Jades🔍/珏🔍"
-description = "Shows information about what you are looking at.(Hwyla/Waila fork for Minecraft Bedrock Edition (LeviLamina))./为Levi客户端打造的高亮显示"
+description = "Shows information about what you are looking at.(Hwyla/Waila fork for Minecraft Bedrock Edition (LeviLamina))./为Levi客户端和BDS服务端打造的高亮显示"
 tags = ["waila", "jade", "hud", "client", "utility"]
 logo = "https://raw.githubusercontent.com/Long-Zixuan/Jades/main/icon.png"
 
