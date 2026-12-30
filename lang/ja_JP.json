@@ -170,5 +170,7 @@
   "hud.breedReady": "繁殖可能",
   "row.showZombieVillagerCure": "ゾンビ村人の治療時間を表示",
   "hud.converting": "治療中: {}",
-  "hud.convertingUnknown": "治療中"
+  "hud.convertingUnknown": "治療中",
+  "row.showCauldronWater": "大釜の水位を表示",
+  "hud.cauldronWater": "水位: {} / 6"
 }

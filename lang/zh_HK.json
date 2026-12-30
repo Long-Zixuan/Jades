@@ -170,5 +170,7 @@
   "hud.breedReady": "可繁殖",
   "row.showZombieVillagerCure": "顯示殭屍村民恢復時間",
   "hud.converting": "恢復中: {}",
-  "hud.convertingUnknown": "恢復中"
+  "hud.convertingUnknown": "恢復中",
+  "row.showCauldronWater": "顯示煉藥鍋水量",
+  "hud.cauldronWater": "水位: {} / 6"
 }

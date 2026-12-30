@@ -92,6 +92,7 @@ nlohmann::json toJson(Settings const& s) {
     j["showCropGrowth"]      = s.showCropGrowth;
     j["showBreedCooldown"]   = s.showBreedCooldown;
     j["showZombieVillagerCure"] = s.showZombieVillagerCure;
+    j["showCauldronWater"]    = s.showCauldronWater;
     j["animateSize"]         = s.animateSize;
     j["enableFluids"]        = s.enableFluids;
     j["theme"]               = s.theme;
@@ -136,6 +137,7 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "showCropGrowth", next.showCropGrowth);
     readValue(j, "showBreedCooldown", next.showBreedCooldown);
     readValue(j, "showZombieVillagerCure", next.showZombieVillagerCure);
+    readValue(j, "showCauldronWater", next.showCauldronWater);
     readValue(j, "animateSize", next.animateSize);
     readValue(j, "enableFluids", next.enableFluids);
     readValue(j, "theme", next.theme);

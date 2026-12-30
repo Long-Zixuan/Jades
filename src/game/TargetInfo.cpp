@@ -25,6 +25,7 @@
 #include "mc/deps/core/string/HashedString.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/BlockType.h"
+#include "mc/world/level/block/CauldronLiquidType.h"
 #include "mc/world/level/block/VanillaStates.h"
 #include "mc/world/level/block/actor/BlockActor.h"
 #include "mc/world/level/block/actor/BlockActorType.h"
@@ -834,6 +835,20 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             int honey = 0;
             if (auto level = block.getState<int>(VanillaStates::BeehiveHoneyLevel())) honey = *level;
             info.extraLines.push_back(InfoLine{i18n::format("hud.honeyLevel", {std::to_string(honey)})});
+        }
+        if (cfg.showCauldronWater && id.find("cauldron") != std::string::npos) {
+            bool isWater = true;
+            if (auto liquid = block.getState<CauldronLiquidType>(VanillaStates::CauldronLiquid())) {
+                isWater = *liquid == CauldronLiquidType::Water;
+            }
+            if (isWater) {
+                if (auto fill = block.getState<int>(VanillaStates::FillLevel())) {
+                    int const level = std::clamp(*fill, 0, 6);
+                    info.extraLines.push_back(
+                        InfoLine{i18n::format("hud.cauldronWater", {std::to_string(level)})}
+                    );
+                }
+            }
         }
         if (cfg.showCropGrowth) {
             struct CropRule {

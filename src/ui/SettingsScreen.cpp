@@ -195,6 +195,7 @@ std::vector<UiRow> buildPluginRows() {
     add("showCropGrowth", "row.showCropGrowth", cfg.showCropGrowth);
     add("showBreedCooldown", "row.showBreedCooldown", cfg.showBreedCooldown);
     add("showZombieVillagerCure", "row.showZombieVillagerCure", cfg.showZombieVillagerCure);
+    add("showCauldronWater", "row.showCauldronWater", cfg.showCauldronWater);
     for (auto const& provider : api::listProviders()) {
         rows.push_back(toggleRow(
             "provider:" + std::to_string(provider.id),
@@ -239,6 +240,7 @@ void applyRow(std::string_view key) {
     else if (key == "showCropGrowth") cfg.showCropGrowth = !cfg.showCropGrowth;
     else if (key == "showBreedCooldown") cfg.showBreedCooldown = !cfg.showBreedCooldown;
     else if (key == "showZombieVillagerCure") cfg.showZombieVillagerCure = !cfg.showZombieVillagerCure;
+    else if (key == "showCauldronWater") cfg.showCauldronWater = !cfg.showCauldronWater;
     else if (key == "animateSize") cfg.animateSize = !cfg.animateSize;
     else if (key == "theme") cfg.theme = std::string(nextThemeId(cfg.theme));
     else if (key == "opacity") {

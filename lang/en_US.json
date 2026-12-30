@@ -170,5 +170,7 @@
   "hud.breedReady": "Ready to breed",
   "row.showZombieVillagerCure": "Show zombie villager cure time",
   "hud.converting": "Curing: {}",
-  "hud.convertingUnknown": "Curing"
+  "hud.convertingUnknown": "Curing",
+  "row.showCauldronWater": "Show cauldron water level",
+  "hud.cauldronWater": "Water level: {} / 6"
 }
