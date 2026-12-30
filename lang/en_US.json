@@ -172,5 +172,7 @@
   "hud.converting": "Curing: {}",
   "hud.convertingUnknown": "Curing",
   "row.showCauldronWater": "Show cauldron water level",
-  "hud.cauldronWater": "Water level: {} / 6"
+  "hud.cauldronWater": "Water level: {} / 6",
+  "row.showComposterLevel": "Show composter level",
+  "hud.composterLevel": "Compost: {} / 8"
 }

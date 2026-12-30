@@ -850,6 +850,20 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
                 }
             }
         }
+        if (cfg.showComposterLevel && id == "minecraft:composter") {
+            BlockState const* state = block.getBlockType().getBlockState(HashedString("composter_fill_level"));
+            if (state == nullptr) {
+                state = block.getBlockType().getBlockState(HashedString("minecraft:composter_fill_level"));
+            }
+            if (state != nullptr) {
+                if (auto fill = block.getState<int>(*state)) {
+                    int const level = std::clamp(*fill, 0, 8);
+                    info.extraLines.push_back(
+                        InfoLine{i18n::format("hud.composterLevel", {std::to_string(level)})}
+                    );
+                }
+            }
+        }
         if (cfg.showCropGrowth) {
             struct CropRule {
                 std::string_view id;

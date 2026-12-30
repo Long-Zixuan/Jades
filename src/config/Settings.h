@@ -32,6 +32,7 @@ struct Settings {
     bool showBreedCooldown = true;
     bool showZombieVillagerCure = true;
     bool showCauldronWater = true;
+    bool showComposterLevel = true;
     bool animateSize       = true;
     bool enableFluids      = true;
 

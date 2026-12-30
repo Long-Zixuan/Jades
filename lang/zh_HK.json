@@ -172,5 +172,7 @@
   "hud.converting": "恢復中: {}",
   "hud.convertingUnknown": "恢復中",
   "row.showCauldronWater": "顯示煉藥鍋水量",
-  "hud.cauldronWater": "水位: {} / 6"
+  "hud.cauldronWater": "水位: {} / 6",
+  "row.showComposterLevel": "顯示堆肥桶堆肥量",
+  "hud.composterLevel": "堆肥: {} / 8"
 }
