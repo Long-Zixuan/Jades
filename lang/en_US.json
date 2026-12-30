@@ -167,5 +167,8 @@
   "command.settings.clientUnavailable": "Cannot open settings: the client is unavailable.",
   "row.showBreedCooldown": "Show breeding cooldown",
   "hud.breedCooldown": "Breed cooldown: {}",
-  "hud.breedReady": "Ready to breed"
+  "hud.breedReady": "Ready to breed",
+  "row.showZombieVillagerCure": "Show zombie villager cure time",
+  "hud.converting": "Curing: {}",
+  "hud.convertingUnknown": "Curing"
 }

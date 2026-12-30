@@ -167,5 +167,8 @@
   "command.settings.clientUnavailable": "無法開啟設定介面：用戶端不可用。",
   "row.showBreedCooldown": "顯示繁殖冷卻",
   "hud.breedCooldown": "繁殖冷卻: {}",
-  "hud.breedReady": "可繁殖"
+  "hud.breedReady": "可繁殖",
+  "row.showZombieVillagerCure": "顯示殭屍村民恢復時間",
+  "hud.converting": "恢復中: {}",
+  "hud.convertingUnknown": "恢復中"
 }

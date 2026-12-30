@@ -9,8 +9,11 @@
 #include "ll/api/service/Bedrock.h"
 
 #include "mc/entity/components_json_legacy/BreedableComponent.h"
+#include "mc/entity/components_json_legacy/TransformationComponent.h"
 #include "mc/network/NetEventCallback.h"
 #include "mc/world/actor/Actor.h"
+#include "mc/world/actor/ActorFlags.h"
+#include "mc/world/actor/monster/ZombieVillager.h"
 #include "mc/network/NetworkIdentifier.h"
 #include "mc/network/ServerNetworkHandler.h"
 #include "mc/world/Container.h"
@@ -184,11 +187,11 @@ void fillResponse(net::ContainerResponsePacket& reply, Player& player, BlockPos 
     }
 }
 
-Actor* findBreedableActor(Level& level, int dimension, float x, float y, float z) {
+Actor* findTimerActor(Level& level, int dimension, float x, float y, float z) {
     Actor* best = nullptr;
     float  bestDistanceSq = 1.5f * 1.5f;
     for (Actor* actor : level.getRuntimeActorList()) {
-        if (actor == nullptr || actor->isPlayer() || !actor->isAlive() || actor->isBaby()) continue;
+        if (actor == nullptr || actor->isPlayer() || !actor->isAlive()) continue;
         if (static_cast<int>(actor->getDimensionId()) != dimension) continue;
         auto const& p       = actor->getPosition();
         float const dx      = p.x - x;
@@ -196,15 +199,50 @@ Actor* findBreedableActor(Level& level, int dimension, float x, float y, float z
         float const dz      = p.z - z;
         float const distanceSq = dx * dx + dy * dy + dz * dz;
         if (distanceSq > bestDistanceSq) continue;
-        try {
-            if (!actor->getEntityContext().tryGetComponent<BreedableComponent>()) continue;
-        } catch (...) {
-            continue;
-        }
         best           = actor;
         bestDistanceSq = distanceSq;
     }
     return best;
+}
+
+void fillTimerResponse(net::BreedingResponsePacket& reply, Actor& actor) {
+    if (!actor.isBaby()) {
+        try {
+            if (auto breedable = actor.getEntityContext().tryGetComponent<BreedableComponent>()) {
+                reply.breedable     = true;
+                reply.cooldownTicks = std::max(0, static_cast<int>(breedable->mBreedCooldown));
+            }
+        } catch (...) {
+        }
+    }
+
+    auto const typeName = actor.getTypeName();
+    if (typeName == "minecraft:zombie_villager" || typeName == "minecraft:zombie_villager_v2") {
+        int ticks = 0;
+        try {
+            if (auto transformation = actor.getEntityContext().tryGetComponent<TransformationComponent>()) {
+                ticks = transformation->mDelayTicks;
+            }
+        } catch (...) {
+        }
+        if (ticks <= 0) {
+            try {
+                ticks = static_cast<ZombieVillager const&>(actor).villagerConversionTime;
+            } catch (...) {
+            }
+        }
+        bool convertingFlag = false;
+        try {
+            convertingFlag = actor.getStatusFlag(ActorFlags::Converting);
+        } catch (...) {
+        }
+        if (ticks > 0 || convertingFlag) {
+            reply.converting      = true;
+            reply.conversionTicks = std::max(0, ticks);
+        }
+    }
+
+    reply.available = reply.breedable || reply.converting;
 }
 
 class BreedingRequestHandler final
@@ -231,14 +269,8 @@ public:
 
         if (request.dimension == static_cast<int>(player->getDimensionId())) {
             if (auto level = ll::service::getLevel()) {
-                if (Actor* actor = findBreedableActor(*level, request.dimension, request.x, request.y, request.z)) {
-                    try {
-                        if (auto breedable = actor->getEntityContext().tryGetComponent<BreedableComponent>()) {
-                            reply.available     = true;
-                            reply.cooldownTicks = std::max(0, static_cast<int>(breedable->mBreedCooldown));
-                        }
-                    } catch (...) {
-                    }
+                if (Actor* actor = findTimerActor(*level, request.dimension, request.x, request.y, request.z)) {
+                    fillTimerResponse(reply, *actor);
                 }
             }
         }

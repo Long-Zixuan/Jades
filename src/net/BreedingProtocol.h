@@ -11,7 +11,7 @@
 namespace jades::net {
 
 /// Wire protocol for the optional server-side breeding cooldown lookup.
-inline constexpr std::uint16_t kBreedingProtocolVersion = 1;
+inline constexpr std::uint16_t kBreedingProtocolVersion = 2;
 
 /// client -> server: ask for the breeding cooldown of the entity at this position.
 class BreedingRequestPacket final : public ll::network::PacketBase<BreedingRequestPacket> {
@@ -78,7 +78,10 @@ public:
     float         y         = 0.0f;
     float         z         = 0.0f;
     bool          available = false;
+    bool          breedable = false;
     std::int32_t  cooldownTicks = 0;
+    bool          converting = false;
+    std::int32_t  conversionTicks = 0;
     bool          malformed = false;
 
     void write(BinaryStream& stream) const override {
@@ -89,7 +92,10 @@ public:
         stream.writeFloat(y, "y", "");
         stream.writeFloat(z, "z", "");
         stream.writeBool(available, "available", "");
+        stream.writeBool(breedable, "breedable", "");
         stream.writeSignedInt(cooldownTicks, "cooldownTicks", "");
+        stream.writeBool(converting, "converting", "");
+        stream.writeSignedInt(conversionTicks, "conversionTicks", "");
     }
 
     [[nodiscard]] Bedrock::Result<void> read(ReadOnlyBinaryStream& stream) override {
@@ -119,17 +125,31 @@ public:
         if (!availableR) return nonstd::make_unexpected(availableR.error());
         available = availableR.value();
 
+        auto breedableR = stream.getBool();
+        if (!breedableR) return nonstd::make_unexpected(breedableR.error());
+        breedable = breedableR.value();
+
         auto cooldownR = stream.getSignedInt();
         if (!cooldownR) return nonstd::make_unexpected(cooldownR.error());
         cooldownTicks = cooldownR.value();
         if (cooldownTicks < 0) malformed = true;
+
+        auto convertingR = stream.getBool();
+        if (!convertingR) return nonstd::make_unexpected(convertingR.error());
+        converting = convertingR.value();
+
+        auto conversionR = stream.getSignedInt();
+        if (!conversionR) return nonstd::make_unexpected(conversionR.error());
+        conversionTicks = conversionR.value();
+        if (conversionTicks < 0) malformed = true;
         return {};
     }
 
     [[nodiscard]] bool valid() const noexcept {
         return !malformed && version == kBreedingProtocolVersion && requestId != 0
             && std::isfinite(x) && std::isfinite(y) && std::isfinite(z)
-            && cooldownTicks >= 0 && cooldownTicks <= 1000000;
+            && cooldownTicks >= 0 && cooldownTicks <= 1000000
+            && conversionTicks >= 0 && conversionTicks <= 1000000;
     }
 };
 

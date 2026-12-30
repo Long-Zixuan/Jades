@@ -173,5 +173,8 @@
   "command.settings.clientUnavailable": "无法打开设置界面：客户端不可用。",
   "row.showBreedCooldown": "显示繁殖冷却",
   "hud.breedCooldown": "繁殖冷却: {}",
-  "hud.breedReady": "可繁殖"
+  "hud.breedReady": "可繁殖",
+  "row.showZombieVillagerCure": "显示僵尸村民恢复时间",
+  "hud.converting": "恢复中: {}",
+  "hud.convertingUnknown": "恢复中"
 }

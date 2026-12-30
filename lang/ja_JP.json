@@ -167,5 +167,8 @@
   "command.settings.clientUnavailable": "設定を開けません: クライアントが利用できません。",
   "row.showBreedCooldown": "繁殖クールダウンを表示",
   "hud.breedCooldown": "繁殖クールダウン: {}",
-  "hud.breedReady": "繁殖可能"
+  "hud.breedReady": "繁殖可能",
+  "row.showZombieVillagerCure": "ゾンビ村人の治療時間を表示",
+  "hud.converting": "治療中: {}",
+  "hud.convertingUnknown": "治療中"
 }

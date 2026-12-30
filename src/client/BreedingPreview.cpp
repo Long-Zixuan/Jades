@@ -45,7 +45,10 @@ struct Key {
 
 struct Snapshot {
     Key              key{};
+    bool             breedable     = false;
     int              cooldownTicks = 0;
+    bool             converting    = false;
+    int              conversionTicks = 0;
     Clock::time_point received{};
 };
 
@@ -107,6 +110,14 @@ void appendLine(TargetInfo& info, int ticks) {
     }
 }
 
+void appendConversionLine(TargetInfo& info, int ticks) {
+    if (ticks > 0) {
+        info.extraLines.push_back(InfoLine{i18n::format("hud.converting", {formatCooldown(ticks)})});
+    } else {
+        info.extraLines.push_back(InfoLine{i18n::tr("hud.convertingUnknown")});
+    }
+}
+
 class BreedingResponseHandler final
     : public ll::network::PacketHandlerBase<BreedingResponseHandler, net::BreedingResponsePacket> {
 public:
@@ -133,7 +144,14 @@ public:
             gBackoff = Backoff{gPending->key, now + kInvalidBackoff};
             return;
         }
-        gSnapshot = Snapshot{gPending->key, packet.cooldownTicks, now};
+        gSnapshot = Snapshot{
+            gPending->key,
+            packet.breedable,
+            packet.cooldownTicks,
+            packet.converting,
+            packet.conversionTicks,
+            now,
+        };
         gBackoff.reset();
     }
 };
@@ -170,33 +188,44 @@ void disableBreedingPreview() {
 }
 
 void fillBreedingPreview(TargetInfo& info, Actor const& actor) {
-    if (!config::settingsConst().showBreedCooldown) return;
-    if (actor.isBaby() || actor.isPlayer()) return;
+    auto const& cfg = config::settingsConst();
+    if (!cfg.showBreedCooldown && !cfg.showZombieVillagerCure) return;
+    if (actor.isPlayer()) return;
 
     // A server build, or a client reading a local host's server half, may have
     // the real component. On a normal client it is absent and the bridge below
-    // asks the server for the same value.
-    try {
-        if (auto breedable = actor.getEntityContext().tryGetComponent<BreedableComponent>()) {
-            appendLine(info, breedable->mBreedCooldown);
-            return;
+    // asks the server for the same values.
+    if (cfg.showBreedCooldown && !actor.isBaby()) {
+        try {
+            if (auto breedable = actor.getEntityContext().tryGetComponent<BreedableComponent>()) {
+                appendLine(info, breedable->mBreedCooldown);
+                return;
+            }
+        } catch (...) {
         }
-    } catch (...) {
     }
 
     if (!gActive.load(std::memory_order_acquire)) return;
 
     auto const key = makeKey(actor);
     auto const now = Clock::now();
-    int        ticks = -1;
+    bool have = false;
+    bool breedable = false;
+    int  cooldownTicks = 0;
+    bool converting = false;
+    int  conversionTicks = 0;
     std::optional<net::BreedingRequestPacket> outgoing;
 
     {
         std::lock_guard lock(gMutex);
         if (gSnapshot && near(gSnapshot->key, key) && now - gSnapshot->received <= kSnapshotTtl) {
-            ticks = gSnapshot->cooldownTicks;
+            have            = true;
+            breedable       = gSnapshot->breedable;
+            cooldownTicks   = gSnapshot->cooldownTicks;
+            converting      = gSnapshot->converting;
+            conversionTicks = gSnapshot->conversionTicks;
         }
-        if (ticks < 0) {
+        if (!have) {
             if (gBackoff && near(gBackoff->key, key) && now < gBackoff->until) {
                 return;
             }
@@ -229,8 +258,9 @@ void fillBreedingPreview(TargetInfo& info, Actor const& actor) {
         }
     }
 
-    if (ticks >= 0) {
-        appendLine(info, ticks);
+    if (have) {
+        if (cfg.showBreedCooldown && breedable) appendLine(info, cooldownTicks);
+        if (cfg.showZombieVillagerCure && converting) appendConversionLine(info, conversionTicks);
     } else if (outgoing) {
         try {
             outgoing->sendToServer();
