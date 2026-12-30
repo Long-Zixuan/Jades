@@ -414,7 +414,7 @@ void drawEntityCard(render::HudGraphics& g, int x, int y, int w, int h, TargetIn
     std::string const shownName = fitText(g, target.name, w - textX - 4, 1.0f);
     std::string const shownNs   = fitText(g, nsText, w - textX - 4, kNamespaceScaleF);
     std::string const shownHealth = fitText(g, healthText, std::max(0, w - (heartX + 12) - 3), 1.0f);
-    std::string const formattedNs = std::string("Â§o") + shownNs;
+    std::string const formattedNs = std::string("\xC2\xA7o") + shownNs;
 
     g.drawString(shownName, x + textX, y + kEntityNameY, theme.textPrimary, theme.shadow, 1.0f);
     if (cfg.showHealth) {
