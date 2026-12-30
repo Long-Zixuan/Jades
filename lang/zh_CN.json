@@ -177,8 +177,10 @@
   "row.showZombieVillagerCure": "显示僵尸村民恢复时间",
   "hud.converting": "恢复中: {}",
   "hud.convertingUnknown": "恢复中",
-  "row.showCauldronWater": "显示炼药锅水量",
+  "row.showCauldronWater": "显示炼药锅详情",
   "hud.cauldronWater": "水位: {} / 6",
   "row.showComposterLevel": "显示堆肥桶堆肥量",
-  "hud.composterLevel": "堆肥: {} / 8"
+  "hud.composterLevel": "堆肥: {} / 8",
+  "hud.cauldronLava": "岩浆",
+  "hud.cauldronPowderSnow": "细雪"
 }

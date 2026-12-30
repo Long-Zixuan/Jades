@@ -837,17 +837,21 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             info.extraLines.push_back(InfoLine{i18n::format("hud.honeyLevel", {std::to_string(honey)})});
         }
         if (cfg.showCauldronWater && id.find("cauldron") != std::string::npos) {
-            bool isWater = true;
+            CauldronLiquidType liquidType = CauldronLiquidType::Water;
             if (auto liquid = block.getState<CauldronLiquidType>(VanillaStates::CauldronLiquid())) {
-                isWater = *liquid == CauldronLiquidType::Water;
+                liquidType = *liquid;
             }
-            if (isWater) {
+            if (liquidType == CauldronLiquidType::Water) {
                 if (auto fill = block.getState<int>(VanillaStates::FillLevel())) {
                     int const level = std::clamp(*fill, 0, 6);
                     info.extraLines.push_back(
                         InfoLine{i18n::format("hud.cauldronWater", {std::to_string(level)})}
                     );
                 }
+            } else if (liquidType == CauldronLiquidType::Lava) {
+                info.extraLines.push_back(InfoLine{i18n::tr("hud.cauldronLava")});
+            } else if (liquidType == CauldronLiquidType::PowderSnow) {
+                info.extraLines.push_back(InfoLine{i18n::tr("hud.cauldronPowderSnow")});
             }
         }
         if (cfg.showComposterLevel && id == "minecraft:composter") {

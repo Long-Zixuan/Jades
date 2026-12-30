@@ -171,8 +171,10 @@
   "row.showZombieVillagerCure": "ゾンビ村人の治療時間を表示",
   "hud.converting": "治療中: {}",
   "hud.convertingUnknown": "治療中",
-  "row.showCauldronWater": "大釜の水位を表示",
+  "row.showCauldronWater": "大釜の詳細を表示",
   "hud.cauldronWater": "水位: {} / 6",
   "row.showComposterLevel": "コンポスターの堆肥量を表示",
-  "hud.composterLevel": "堆肥: {} / 8"
+  "hud.composterLevel": "堆肥: {} / 8",
+  "hud.cauldronLava": "溶岩",
+  "hud.cauldronPowderSnow": "粉雪"
 }

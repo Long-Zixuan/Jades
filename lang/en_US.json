@@ -171,8 +171,10 @@
   "row.showZombieVillagerCure": "Show zombie villager cure time",
   "hud.converting": "Curing: {}",
   "hud.convertingUnknown": "Curing",
-  "row.showCauldronWater": "Show cauldron water level",
+  "row.showCauldronWater": "Show cauldron details",
   "hud.cauldronWater": "Water level: {} / 6",
   "row.showComposterLevel": "Show composter level",
-  "hud.composterLevel": "Compost: {} / 8"
+  "hud.composterLevel": "Compost: {} / 8",
+  "hud.cauldronLava": "Lava",
+  "hud.cauldronPowderSnow": "Powder Snow"
 }
