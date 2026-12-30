@@ -164,5 +164,8 @@
   "chat.usesNotReady": "JEI is not ready yet; cannot open item uses.",
   "chat.usesNotFound": "JEI has no uses for this item.",
   "command.settings.resetDone": "Settings have been reset.",
-  "command.settings.clientUnavailable": "Cannot open settings: the client is unavailable."
+  "command.settings.clientUnavailable": "Cannot open settings: the client is unavailable.",
+  "row.showBreedCooldown": "Show breeding cooldown",
+  "hud.breedCooldown": "Breed cooldown: {}",
+  "hud.breedReady": "Ready to breed"
 }

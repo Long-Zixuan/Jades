@@ -1,6 +1,7 @@
 #include "game/TargetInfo.h"
 #include "game/ItemStackUtil.h"
 #include "client/ContainerPreview.h"
+#include "client/BreedingPreview.h"
 #include "api/JadesProvider.h"
 #include "i18n/Language.h"
 #include "config/Settings.h"
@@ -1088,6 +1089,7 @@ TargetInfo queryTarget(ClientInstance& client) {
         info.health       = actor->getHealth();
         info.maxHealth    = actor->getMaxHealth();
         appendEntityExtras(info, *actor);
+        client::fillBreedingPreview(info, *actor);
         api::applyProviders(info);
         return info;
     }

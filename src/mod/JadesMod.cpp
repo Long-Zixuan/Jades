@@ -6,6 +6,7 @@
 
 #if defined(JADES_CLIENT)
 #include "client/ContainerPreview.h"
+#include "client/BreedingPreview.h"
 #include "config/Settings.h"
 #include "i18n/Language.h"
 #include "game/TargetInfo.h"
@@ -331,6 +332,7 @@ bool JadesMod::enable() {
     g_usesKeyHeld = false;
     g_usesRequested.store(false, std::memory_order_release);
     client::enableContainerPreview();
+    client::enableBreedingPreview();
 #endif
     server::enableContainerServer();
 #if defined(JADES_CLIENT)
@@ -350,6 +352,7 @@ bool JadesMod::disable() {
     ui::uninstallSettingsScreen();
     config::saveSettings();
     client::disableContainerPreview();
+    client::disableBreedingPreview();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
@@ -372,6 +375,7 @@ bool JadesMod::unload() {
     ui::uninstallSettingsScreen();
     config::saveSettings();
     client::disableContainerPreview();
+    client::disableBreedingPreview();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);

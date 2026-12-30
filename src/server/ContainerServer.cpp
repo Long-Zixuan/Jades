@@ -1,13 +1,16 @@
 #include "server/ContainerServer.h"
 
 #include "net/ContainerProtocol.h"
+#include "net/BreedingProtocol.h"
 
 #include "ll/api/event/EventBus.h"
 #include "ll/api/event/player/PlayerDisconnectEvent.h"
 #include "ll/api/event/server/ServerStoppingEvent.h"
 #include "ll/api/service/Bedrock.h"
 
+#include "mc/entity/components_json_legacy/BreedableComponent.h"
 #include "mc/network/NetEventCallback.h"
+#include "mc/world/actor/Actor.h"
 #include "mc/network/NetworkIdentifier.h"
 #include "mc/network/ServerNetworkHandler.h"
 #include "mc/world/Container.h"
@@ -181,6 +184,72 @@ void fillResponse(net::ContainerResponsePacket& reply, Player& player, BlockPos 
     }
 }
 
+Actor* findBreedableActor(Level& level, int dimension, float x, float y, float z) {
+    Actor* best = nullptr;
+    float  bestDistanceSq = 1.5f * 1.5f;
+    for (Actor* actor : level.getRuntimeActorList()) {
+        if (actor == nullptr || actor->isPlayer() || !actor->isAlive() || actor->isBaby()) continue;
+        if (static_cast<int>(actor->getDimensionId()) != dimension) continue;
+        auto const& p       = actor->getPosition();
+        float const dx      = p.x - x;
+        float const dy      = p.y - y;
+        float const dz      = p.z - z;
+        float const distanceSq = dx * dx + dy * dy + dz * dz;
+        if (distanceSq > bestDistanceSq) continue;
+        try {
+            if (!actor->getEntityContext().tryGetComponent<BreedableComponent>()) continue;
+        } catch (...) {
+            continue;
+        }
+        best           = actor;
+        bestDistanceSq = distanceSq;
+    }
+    return best;
+}
+
+class BreedingRequestHandler final
+    : public ll::network::PacketHandlerBase<BreedingRequestHandler, net::BreedingRequestPacket> {
+public:
+    void handlePacket(
+        NetworkIdentifier const& source,
+        NetEventCallback& callback,
+        ll::network::PacketSide,
+        net::BreedingRequestPacket const& request
+    ) const {
+        if (!gActive.load(std::memory_order_acquire) || !request.valid()) return;
+
+        Player* player = senderOf(source, callback, request.mSenderSubId);
+        if (player == nullptr || !player->isAlive()) return;
+        if (!allowRequest(*player)) return;
+
+        net::BreedingResponsePacket reply{};
+        reply.requestId = request.requestId;
+        reply.dimension = request.dimension;
+        reply.x         = request.x;
+        reply.y         = request.y;
+        reply.z         = request.z;
+
+        if (request.dimension == static_cast<int>(player->getDimensionId())) {
+            if (auto level = ll::service::getLevel()) {
+                if (Actor* actor = findBreedableActor(*level, request.dimension, request.x, request.y, request.z)) {
+                    try {
+                        if (auto breedable = actor->getEntityContext().tryGetComponent<BreedableComponent>()) {
+                            reply.available     = true;
+                            reply.cooldownTicks = std::max(0, static_cast<int>(breedable->mBreedCooldown));
+                        }
+                    } catch (...) {
+                    }
+                }
+            }
+        }
+
+        try {
+            reply.sendTo(*player);
+        } catch (...) {
+        }
+    }
+};
+
 class ContainerRequestHandler final
     : public ll::network::PacketHandlerBase<ContainerRequestHandler, net::ContainerRequestPacket> {
 public:
@@ -223,7 +292,10 @@ public:
 
 void enableContainerServer() {
     [[maybe_unused]] bool const requestPacketRegistered = net::ContainerRequestPacket::sRegistered;
+    [[maybe_unused]] bool const breedingRequestPacketRegistered = net::BreedingRequestPacket::sRegistered;
+    [[maybe_unused]] bool const breedingResponsePacketRegistered = net::BreedingResponsePacket::sRegistered;
     [[maybe_unused]] static ContainerRequestHandler const requestHandlerRegistrationProbe{};
+    [[maybe_unused]] static BreedingRequestHandler const breedingHandlerRegistrationProbe{};
     clearRateLimits();
     gActive.store(true, std::memory_order_release);
     if (!gListeners.empty()) {

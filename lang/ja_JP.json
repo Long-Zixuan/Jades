@@ -164,5 +164,8 @@
   "chat.usesNotReady": "JEI の準備ができていないため、用途を開けません。",
   "chat.usesNotFound": "このアイテムの用途は JEI に見つかりませんでした。",
   "command.settings.resetDone": "設定をリセットしました。",
-  "command.settings.clientUnavailable": "設定を開けません: クライアントが利用できません。"
+  "command.settings.clientUnavailable": "設定を開けません: クライアントが利用できません。",
+  "row.showBreedCooldown": "繁殖クールダウンを表示",
+  "hud.breedCooldown": "繁殖クールダウン: {}",
+  "hud.breedReady": "繁殖可能"
 }

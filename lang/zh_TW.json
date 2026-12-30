@@ -164,5 +164,8 @@
   "chat.usesNotReady": "JEI 尚未就緒，無法開啟物品用途。",
   "chat.usesNotFound": "JEI 中找不到該物品的用途。",
   "command.settings.resetDone": "設定已重設。",
-  "command.settings.clientUnavailable": "無法開啟設定介面：用戶端不可用。"
+  "command.settings.clientUnavailable": "無法開啟設定介面：用戶端不可用。",
+  "row.showBreedCooldown": "顯示繁殖冷卻",
+  "hud.breedCooldown": "繁殖冷卻: {}",
+  "hud.breedReady": "可繁殖"
 }

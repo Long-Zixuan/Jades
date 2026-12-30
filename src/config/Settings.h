@@ -29,6 +29,7 @@ struct Settings {
     bool showVillager      = true;
     bool showHorse         = true;
     bool showCropGrowth    = true;
+    bool showBreedCooldown = true;
     bool animateSize       = true;
     bool enableFluids      = true;
 
