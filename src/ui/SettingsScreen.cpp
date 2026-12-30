@@ -33,10 +33,13 @@
 #include <vector>
 
 #include <windows.h>
+#include <imm.h>
 #include <shellapi.h>
 
 #pragma comment(lib, "user32")
 #pragma comment(lib, "shell32")
+#pragma comment(lib, "imm32")
+#pragma comment(lib, "gdi32")
 
 namespace jades::ui {
 
@@ -95,6 +98,11 @@ int         gScreenH          = 0;
 std::vector<HitRegion> gHits;
 ll::event::ListenerPtr gExitListener;
 bool                   gHookInstalled = false;
+HWND                   gSearchWnd        = nullptr;
+WNDPROC                gSearchOldWndProc = nullptr;
+HIDController*         gImeController    = nullptr;
+bool                   gSearchImeEnabled = false;
+bool                   gNativeSearchImeApplied = false;
 
 std::string toLower(std::string value) {
     for (char& c : value) {
@@ -103,11 +111,90 @@ std::string toLower(std::string value) {
     return value;
 }
 
-bool matches(std::string_view key, std::string_view label, std::string_view queryLower) {
+bool matches(std::string_view label, std::string_view queryLower) {
     if (queryLower.empty()) return true;
-    if (toLower(std::string(label)).find(queryLower) != std::string::npos) return true;
-    if (toLower(std::string(key)).find(queryLower) != std::string::npos) return true;
-    return false;
+    return toLower(std::string(label)).find(queryLower) != std::string::npos;
+}
+
+bool appendSearchText(std::string_view text) {
+    std::size_t const before = gSearch.size();
+    for (std::size_t i = 0; i < text.size() && gSearch.size() < 40;) {
+        unsigned char const c = static_cast<unsigned char>(text[i]);
+        std::size_t len = 1;
+        if ((c & 0xE0u) == 0xC0u) len = 2;
+        else if ((c & 0xF0u) == 0xE0u) len = 3;
+        else if ((c & 0xF8u) == 0xF0u) len = 4;
+        if (i + len > text.size()) break;
+        if (len == 1) {
+            if (c >= 0x20 && c != 0x7F) gSearch.push_back(static_cast<char>(c));
+            ++i;
+        } else if (gSearch.size() + len <= 40) {
+            gSearch.append(text.substr(i, len));
+            i += len;
+        } else {
+            break;
+        }
+    }
+    return gSearch.size() != before;
+}
+
+bool pasteClipboardToSearch() {
+    if (!OpenClipboard(nullptr)) return false;
+    HANDLE data = GetClipboardData(CF_UNICODETEXT);
+    if (data == nullptr) {
+        CloseClipboard();
+        return false;
+    }
+    auto const* wide = static_cast<wchar_t const*>(GlobalLock(data));
+    if (wide == nullptr) {
+        CloseClipboard();
+        return false;
+    }
+    int const bytes = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+    std::string utf8;
+    if (bytes > 1) {
+        utf8.resize(static_cast<std::size_t>(bytes - 1));
+        WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8.data(), bytes - 1, nullptr, nullptr);
+    }
+    GlobalUnlock(data);
+    CloseClipboard();
+    return appendSearchText(utf8);
+}
+
+LRESULT CALLBACK searchWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (message == WM_CHAR && gOpen && gSearchFocused && gPage != Page::Home && gBindingAction.empty()
+        && wParam >= 0x20 && wParam != 0x7F && wParam <= 0xFFFF) {
+        wchar_t const ch = static_cast<wchar_t>(wParam);
+        if (ch < 0xD800 || ch > 0xDFFF) {
+            char utf8[8]{};
+            int const length = WideCharToMultiByte(CP_UTF8, 0, &ch, 1, utf8, sizeof(utf8), nullptr, nullptr);
+            if (length > 0) {
+                appendSearchText(std::string_view(utf8, static_cast<std::size_t>(length)));
+                gScroll = 0;
+            }
+            return 0;
+        }
+    }
+    return CallWindowProcW(gSearchOldWndProc, hwnd, message, wParam, lParam);
+}
+
+void ensureSearchWindowProc() {
+    if (gSearchWnd != nullptr && IsWindow(gSearchWnd)) return;
+    gSearchWnd        = nullptr;
+    gSearchOldWndProc = nullptr;
+    gNativeSearchImeApplied = false;
+    HWND hwnd         = GetForegroundWindow();
+    if (hwnd == nullptr) hwnd = GetActiveWindow();
+    if (hwnd == nullptr) return;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != GetCurrentProcessId()) return;
+    auto const previous = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&searchWindowProc))
+    );
+    if (previous == nullptr) return;
+    gSearchWnd        = hwnd;
+    gSearchOldWndProc = previous;
 }
 
 UiRow toggleRow(std::string key, std::string label, bool value) {
@@ -339,6 +426,283 @@ char searchCharFromKey(int key) {
     return 0;
 }
 
+bool                   gNativeSearchEditActive = false;
+HWND                   gNativeSearchPopup      = nullptr;
+HWND                   gNativeSearchEdit       = nullptr;
+WNDPROC                gNativeSearchEditProc   = nullptr;
+HBRUSH                 gNativeSearchBrush      = nullptr;
+HFONT                  gNativeSearchFont       = nullptr;
+bool                   gNativeSearchFontOwned  = false;
+constexpr UINT         kSearchRefocusMessage   = WM_USER + 132;
+constexpr int          kSearchRefocusLimit     = 6;
+int                    gSearchRefocusAttempts  = 0;
+
+std::wstring searchTextToWide(std::string const& text) {
+    if (text.empty()) return {};
+    int const length = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
+    if (length <= 0) return {};
+    std::wstring wide(static_cast<std::size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), length);
+    return wide;
+}
+
+std::string searchTextFromWide(std::wstring const& wide) {
+    if (wide.empty()) return {};
+    int const length = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+    if (length <= 0) return {};
+    std::string utf8(static_cast<std::size_t>(length), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), utf8.data(), length, nullptr, nullptr);
+    return utf8;
+}
+
+std::string readNativeSearchEdit(HWND edit) {
+    int const length = GetWindowTextLengthW(edit);
+    if (length <= 0) return {};
+    std::wstring wide(static_cast<std::size_t>(length) + 1, L'\0');
+    GetWindowTextW(edit, wide.data(), length + 1);
+    wide.resize(static_cast<std::size_t>(length));
+    return searchTextFromWide(wide);
+}
+
+void syncSearchFromNativeEdit() {
+    if (gNativeSearchEdit == nullptr || !IsWindow(gNativeSearchEdit)) return;
+    std::string const text = readNativeSearchEdit(gNativeSearchEdit);
+    gSearch.clear();
+    appendSearchText(text);
+    gScroll = 0;
+}
+
+bool searchImeComposing(HWND window) {
+    HIMC const context = ImmGetContext(window);
+    if (context == nullptr) return false;
+    LONG const length = ImmGetCompositionStringW(context, GCS_COMPSTR, nullptr, 0);
+    ImmReleaseContext(window, context);
+    return length > 0;
+}
+
+LRESULT CALLBACK nativeSearchEditProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (message == WM_KEYDOWN) {
+        if ((wParam == VK_RETURN || wParam == VK_ESCAPE) && !searchImeComposing(hwnd)) {
+            if (gNativeSearchPopup != nullptr) PostMessageW(gNativeSearchPopup, WM_CLOSE, 0, 0);
+            return 0;
+        }
+    }
+    return CallWindowProcW(gNativeSearchEditProc, hwnd, message, wParam, lParam);
+}
+
+LRESULT CALLBACK nativeSearchPopupProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+    case WM_COMMAND:
+        if (HIWORD(wParam) == EN_CHANGE) {
+            syncSearchFromNativeEdit();
+            return 0;
+        }
+        break;
+    case WM_CTLCOLOREDIT: {
+        HDC const dc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(dc, RGB(0xF0, 0xF2, 0xFF));
+        SetBkColor(dc, RGB(0x0B, 0x0C, 0x12));
+        if (gNativeSearchBrush == nullptr) gNativeSearchBrush = CreateSolidBrush(RGB(0x0B, 0x0C, 0x12));
+        return reinterpret_cast<LRESULT>(gNativeSearchBrush);
+    }
+    case kSearchRefocusMessage:
+        SetForegroundWindow(hwnd);
+        SetActiveWindow(hwnd);
+        if (gNativeSearchEdit != nullptr) SetFocus(gNativeSearchEdit);
+        return 0;
+    case WM_ACTIVATE:
+        if (LOWORD(wParam) == WA_INACTIVE && gNativeSearchEditActive) {
+            if (gSearchRefocusAttempts < kSearchRefocusLimit) {
+                ++gSearchRefocusAttempts;
+                PostMessageW(hwnd, kSearchRefocusMessage, 0, 0);
+                return 0;
+            }
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        return 0;
+    case WM_DESTROY:
+        if (gNativeSearchFontOwned && gNativeSearchFont != nullptr) {
+            DeleteObject(gNativeSearchFont);
+        }
+        gNativeSearchFont      = nullptr;
+        gNativeSearchFontOwned = false;
+        gNativeSearchPopup    = nullptr;
+        gNativeSearchEdit     = nullptr;
+        gNativeSearchEditProc = nullptr;
+        gNativeSearchEditActive = false;
+        PostQuitMessage(0);
+        return 0;
+    default:
+        break;
+    }
+    return DefWindowProcW(hwnd, message, wParam, lParam);
+}
+
+bool openNativeSearchInput(ClientInstance& client) {
+    if (gSearchWnd == nullptr || !IsWindow(gSearchWnd)) return false;
+    static bool classRegistered = false;
+    if (!classRegistered) {
+        WNDCLASSW wc{};
+        wc.style         = CS_HREDRAW | CS_VREDRAW;
+        wc.lpfnWndProc   = nativeSearchPopupProc;
+        wc.hInstance     = GetModuleHandleW(nullptr);
+        wc.lpszClassName = L"JadesNativeSearchInput";
+        wc.hCursor       = LoadCursorW(nullptr, IDC_IBEAM);
+        if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
+        classRegistered = true;
+    }
+
+    float const invScale = client.getGuiData()->mInvGuiScale;
+    if (!(invScale > 0.0f)) return false;
+    POINT topLeft{
+        static_cast<LONG>(std::lround(static_cast<float>(gSearchRect.x) / invScale)),
+        static_cast<LONG>(std::lround(static_cast<float>(gSearchRect.y) / invScale)),
+    };
+    POINT bottomRight{
+        static_cast<LONG>(std::lround(static_cast<float>(gSearchRect.x + gSearchRect.w) / invScale)),
+        static_cast<LONG>(std::lround(static_cast<float>(gSearchRect.y + gSearchRect.h) / invScale)),
+    };
+    ClientToScreen(gSearchWnd, &topLeft);
+    ClientToScreen(gSearchWnd, &bottomRight);
+    int const width  = bottomRight.x - topLeft.x;
+    int const height = std::max(20, static_cast<int>(bottomRight.y - topLeft.y));
+    if (width < 16) return false;
+
+    HWND const popup = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+        L"JadesNativeSearchInput",
+        L"",
+        WS_POPUP | WS_VISIBLE,
+        topLeft.x,
+        topLeft.y,
+        width,
+        height,
+        gSearchWnd,
+        nullptr,
+        GetModuleHandleW(nullptr),
+        nullptr
+    );
+    if (popup == nullptr) return false;
+
+    HWND const edit = CreateWindowExW(
+        0,
+        L"EDIT",
+        L"",
+        WS_CHILD | WS_VISIBLE | ES_LEFT | ES_AUTOHSCROLL,
+        2,
+        1,
+        std::max(8, width - 4),
+        std::max(12, height - 2),
+        popup,
+        reinterpret_cast<HMENU>(1),
+        GetModuleHandleW(nullptr),
+        nullptr
+    );
+    if (edit == nullptr) {
+        DestroyWindow(popup);
+        return false;
+    }
+
+    gNativeSearchPopup      = popup;
+    gNativeSearchEdit       = edit;
+    gNativeSearchEditActive = true;
+    gSearchRefocusAttempts  = 0;
+    std::wstring const initial = searchTextToWide(gSearch);
+    SetWindowTextW(edit, initial.c_str());
+    SendMessageW(edit, EM_SETLIMITTEXT, 40, 0);
+    int const fontHeight = std::max(13, static_cast<int>(std::lround(static_cast<float>(height - 4) * 0.62f)));
+    gNativeSearchFont = CreateFontW(
+        -fontHeight,
+        0,
+        0,
+        0,
+        FW_NORMAL,
+        FALSE,
+        FALSE,
+        FALSE,
+        DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE,
+        L"Microsoft YaHei"
+    );
+    gNativeSearchFontOwned = gNativeSearchFont != nullptr;
+    if (gNativeSearchFont == nullptr) {
+        gNativeSearchFont = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+    }
+    SendMessageW(edit, WM_SETFONT, reinterpret_cast<WPARAM>(gNativeSearchFont), MAKELPARAM(TRUE, 0));
+    SendMessageW(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(4, 4));
+    SendMessageW(edit, EM_SETSEL, static_cast<WPARAM>(initial.size()), static_cast<LPARAM>(initial.size()));
+    gNativeSearchEditProc = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(edit, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(nativeSearchEditProc))
+    );
+
+    ShowWindow(popup, SW_SHOW);
+    SetForegroundWindow(popup);
+    SetActiveWindow(popup);
+    SetFocus(edit);
+
+    MSG message{};
+    while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    if (gNativeSearchEditActive) {
+        syncSearchFromNativeEdit();
+        if (gNativeSearchPopup != nullptr) DestroyWindow(gNativeSearchPopup);
+    }
+    SetForegroundWindow(gSearchWnd);
+    SetFocus(gSearchWnd);
+    return true;
+}
+
+void applyNativeSearchIme(bool enabled) {
+    if (gSearchWnd == nullptr || !IsWindow(gSearchWnd)) return;
+    if (enabled) {
+        // Restore the default Windows IME context. The game removes/restricts
+        // IME ownership while no text field is focused, so setIMEEnabled alone
+        // does not bring up the candidate window for a custom overlay.
+        ImmAssociateContextEx(gSearchWnd, nullptr, IACE_DEFAULT);
+        if (HIMC context = ImmGetContext(gSearchWnd)) {
+            ImmSetOpenStatus(context, TRUE);
+            ImmReleaseContext(gSearchWnd, context);
+        }
+    } else {
+        if (HIMC context = ImmGetContext(gSearchWnd)) {
+            ImmSetOpenStatus(context, FALSE);
+            ImmReleaseContext(gSearchWnd, context);
+        }
+    }
+}
+
+void updateSearchImeState() {
+    bool const want = gOpen && gSearchFocused && gPage != Page::Home && gBindingAction.empty();
+    if (gImeController != nullptr && want != gSearchImeEnabled) {
+        try {
+            if (want) {
+                gImeController->onTextEditComponentGainedFocus(std::string_view(gSearch), 40);
+                gImeController->setIMEEnabled(true);
+            } else {
+                gImeController->setIMEEnabled(false);
+                gImeController->onTextEditComponentLostFocus();
+            }
+            gImeController->mTextboxIsFocused = want;
+            gSearchImeEnabled = want;
+        } catch (...) {
+        }
+    }
+    if (want != gNativeSearchImeApplied && gSearchWnd != nullptr && IsWindow(gSearchWnd)) {
+        applyNativeSearchIme(want);
+        gNativeSearchImeApplied = want;
+    }
+}
+
+
 void clearSettingsState() {
     gOpen            = false;
     gPage            = Page::Home;
@@ -351,10 +715,12 @@ void clearSettingsState() {
     gScroll    = 0;
     gMaxScroll = 0;
     gHits.clear();
+    updateSearchImeState();
 }
 
 void openSettings(ClientInstance& client) {
     gOpen            = true;
+    ensureSearchWindowProc();
     gPage            = Page::Home;
     gTab             = 0;
     gSearchFocused   = false;
@@ -364,6 +730,7 @@ void openSettings(ClientInstance& client) {
     gSearch.clear();
     gScroll    = 0;
     gMaxScroll = 0;
+    updateSearchImeState();
     if (client.getMouseGrabbed()) client.releaseMouse();
 }
 
@@ -381,6 +748,7 @@ void goHome() {
     gSearch.clear();
     gScroll    = 0;
     gMaxScroll = 0;
+    updateSearchImeState();
 }
 
 LL_TYPE_INSTANCE_HOOK(
@@ -453,10 +821,13 @@ void onLeftDown(ClientInstance& client, float x, float y) {
         gBindingAction.clear();
     }
     if (gPage != Page::Home && gSearchRect.contains(x, y)) {
+        if (openNativeSearchInput(client)) return;
         gSearchFocused = true;
+        updateSearchImeState();
         return;
     }
     gSearchFocused = false;
+    updateSearchImeState();
     for (auto const& hit : gHits) {
         if (!hit.rect.contains(x, y)) continue;
         performAction(hit.action, client);
@@ -469,7 +840,7 @@ std::vector<UiRow> filterRows(std::vector<UiRow> const& source, T query) {
     if (query.empty()) return source;
     std::vector<UiRow> out;
     for (auto const& row : source) {
-        if (matches(row.key, row.label, query)) out.push_back(row);
+        if (matches(row.label, query)) out.push_back(row);
     }
     return out;
 }
@@ -518,9 +889,33 @@ void uninstallSettingsScreen() {
         JadesSettingsGrabMouseHook::unhook();
         gHookInstalled = false;
     }
+    if (gSearchWnd != nullptr) {
+        if (IsWindow(gSearchWnd) && gSearchOldWndProc != nullptr) {
+            SetWindowLongPtrW(gSearchWnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(gSearchOldWndProc));
+        }
+        gSearchWnd        = nullptr;
+        gSearchOldWndProc = nullptr;
+    }
+    if (gNativeSearchImeApplied) {
+        applyNativeSearchIme(false);
+    }
+    gNativeSearchImeApplied = false;
+    if (gImeController != nullptr && gSearchImeEnabled) {
+        try {
+            gImeController->setIMEEnabled(false);
+        } catch (...) {
+        }
+    }
+    gSearchImeEnabled = false;
+    gImeController    = nullptr;
 }
 
 bool handleSettingsKeyInput(ll::event::input::KeyInputEvent& event) {
+    if (gImeController != &event.controller()) {
+        gImeController    = &event.controller();
+        gSearchImeEnabled = false;
+    }
+    updateSearchImeState();
     auto client = ll::service::getClientInstance();
     if (!gOpen) {
         if (!event.isDown() || event.keyCode() != config::settingsConst().keyOpenSettings
@@ -584,9 +979,16 @@ bool handleSettingsKeyInput(ll::event::input::KeyInputEvent& event) {
         }
         if (gPage != Page::Home) {
             if (gSearchFocused) {
-                if (key == Keyboard::Backspace) {
+                if (key == 'V' && (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0) {
+                    if (pasteClipboardToSearch()) gScroll = 0;
+                } else if (key == Keyboard::Backspace) {
+                    while (!gSearch.empty()
+                           && (static_cast<unsigned char>(gSearch.back()) & 0xC0u) == 0x80u) {
+                        gSearch.pop_back();
+                    }
                     if (!gSearch.empty()) gSearch.pop_back();
-                } else if (gSearch.size() < 40) {
+                } else if (gSearchWnd == nullptr && gSearch.size() < 40) {
+                    // Fallback for environments where the window message hook is unavailable.
                     if (char const c = searchCharFromKey(key); c != 0) gSearch.push_back(c);
                 }
                 gScroll = 0;
@@ -678,6 +1080,8 @@ void handleSettingsMouseInput(ll::event::input::MouseInputEvent& event) {
 
 void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     if (!gOpen) return;
+    ensureSearchWindowProc();
+    updateSearchImeState();
 
     render::HudGraphics g(context, client);
     int const sw = g.screenWidth();
@@ -790,7 +1194,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     std::string const query = toLower(gSearch);
     std::vector<UiRow> rows;
     for (auto const& row : allRows) {
-        if (matches(row.key, row.label, query)) rows.push_back(row);
+        if (matches(row.label, query)) rows.push_back(row);
     }
 
     Rect mainArea{};
