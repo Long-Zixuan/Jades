@@ -59,7 +59,7 @@ void announceFeature(Player& player, net::ServerFeature feature, bool enabled) {
     try {
         std::string message = "§b[jades] §f";
         message += name;
-        message += enabled ? "功能已经被服主开启" : "功能已经被服主关闭";
+        message += enabled ? "功能已经被管理员开启" : "功能已经被管理员关闭";
         player.sendMessage(message);
     } catch (...) {
     }
