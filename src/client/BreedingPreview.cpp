@@ -194,9 +194,9 @@ void fillBreedingPreview(TargetInfo& info, Actor const& actor) {
     bool const zombieVillager =
         info.typeId == "minecraft:zombie_villager" || info.typeId == "minecraft:zombie_villager_v2";
     bool const wantBreed = cfg.showBreedCooldown && !actor.isBaby()
-        && serverFeatureEnabled(net::ServerFeature::BreedingCooldown);
+        && serverFeatureAllowed(net::ServerFeature::BreedingCooldown);
     bool const wantCure = cfg.showZombieVillagerCure && zombieVillager
-        && serverFeatureEnabled(net::ServerFeature::VillagerCure);
+        && serverFeatureAllowed(net::ServerFeature::VillagerCure);
     if (!wantBreed && !wantCure) return;
 
     bool breedHandled = false;

@@ -297,6 +297,7 @@ std::vector<UiRow> buildPluginRows() {
 }
 
 bool canManageMultiplayerSettings(ClientInstance& client) {
+    if (!client::multiplayerServerFeaturesActive()) return false;
     auto* player = client.getLocalPlayer();
     if (player == nullptr) return false;
     if (player->mIsHostingPlayer) return true;
@@ -1133,6 +1134,9 @@ void handleSettingsMouseInput(ll::event::input::MouseInputEvent& event) {
 }
 
 void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
+    if (gPage == Page::MultiplayerSettings && !client::multiplayerServerFeaturesActive()) {
+        goHome();
+    }
     if (!gOpen) return;
     ensureSearchWindowProc();
     updateSearchImeState();
@@ -1206,18 +1210,21 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         gHits.push_back(HitRegion{doneBtn, "root:done"});
 
         Rect const multiBtn{sw / 2 - bw / 2, doneBtn.y + bh + 6, bw, bh};
-        if (canManageMultiplayerSettings(client)) {
-            drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), multiBtn.contains(gMouseX, gMouseY));
-            gHits.push_back(HitRegion{multiBtn, "root:multiplayer"});
-        } else {
-            drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), false, 1.0f, 0xFF737680u);
+        bool const showMultiplayerButton = client::multiplayerServerFeaturesActive();
+        if (showMultiplayerButton) {
+            if (canManageMultiplayerSettings(client)) {
+                drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), multiBtn.contains(gMouseX, gMouseY));
+                gHits.push_back(HitRegion{multiBtn, "root:multiplayer"});
+            } else {
+                drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), false, 1.0f, 0xFF737680u);
+            }
         }
 
         bool birthdayShown = false;
         int  birthdayYears = 0;
         if (birthdayAge(birthdayYears)) {
             int const eggW = std::min(160, sw - 16);
-            int const eggY = std::max(sh - 28, multiBtn.y + bh + 6);
+            int const eggY = std::max(sh - 28, showMultiplayerButton ? multiBtn.y + bh + 6 : doneBtn.y + bh + 6);
             if (eggY + bh <= sh) {
                 Rect const birthdayBtn{sw / 2 - eggW / 2, eggY, eggW, bh};
                 drawBirthdayButton(g, birthdayBtn, birthdayBtn.contains(gMouseX, gMouseY), birthdayYears);
@@ -1228,7 +1235,8 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         if (ui::isSpringFestivalSeason()) {
             std::string const greeting = i18n::tr("home.springGreeting");
             int const greetingW = g.stringWidth(greeting, 1.0f);
-            int const greetingY = birthdayShown ? sh - 46 : std::max(sh - 22, multiBtn.y + bh + 4);
+            int const greetingY = birthdayShown ? sh - 46
+                : std::max(sh - 22, showMultiplayerButton ? multiBtn.y + bh + 4 : doneBtn.y + bh + 4);
             g.drawString(greeting, (sw - greetingW) / 2, greetingY, 0xFFFFD15Au, true, 1.0f);
         }
         g.flush();

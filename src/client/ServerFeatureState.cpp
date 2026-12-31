@@ -25,6 +25,7 @@ struct Notice {
 
 std::atomic<bool>          gActive{false};
 std::atomic<bool>          gCanManage{false};
+std::atomic<bool>          gMultiplayerActive{false};
 std::atomic<std::uint8_t>  gFeatureMask{net::kServerFeatureMask};
 std::mutex                 gNoticeMutex;
 std::vector<Notice>        gNotices;
@@ -49,8 +50,13 @@ public:
         }
         gFeatureMask.store(packet.mask, std::memory_order_release);
         gCanManage.store(packet.canManage, std::memory_order_release);
+        gMultiplayerActive.store(packet.active, std::memory_order_release);
 
         std::lock_guard lock(gNoticeMutex);
+        if (!packet.active) {
+            gNotices.clear();
+            return;
+        }
         if (packet.initial) {
             for (unsigned i = 0; i < net::kServerFeatureCount; ++i) {
                 auto const feature = static_cast<net::ServerFeature>(i);
@@ -85,10 +91,17 @@ bool serverFeatureEnabled(net::ServerFeature feature) {
     return (gFeatureMask.load(std::memory_order_acquire) & net::serverFeatureBit(feature)) != 0;
 }
 
+bool multiplayerServerFeaturesActive() { return gMultiplayerActive.load(std::memory_order_acquire); }
+
+bool serverFeatureAllowed(net::ServerFeature feature) {
+    return !multiplayerServerFeaturesActive() || serverFeatureEnabled(feature);
+}
+
 bool canManageServerFeatures() { return gCanManage.load(std::memory_order_acquire); }
 
 void resetServerFeatureState() {
     gCanManage.store(false, std::memory_order_release);
+    gMultiplayerActive.store(false, std::memory_order_release);
     gFeatureMask.store(net::kServerFeatureMask, std::memory_order_release);
     std::lock_guard lock(gNoticeMutex);
     gNotices.clear();

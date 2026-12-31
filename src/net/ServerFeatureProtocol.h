@@ -17,7 +17,7 @@ enum class ServerFeature : std::uint8_t {
 
 constexpr std::uint8_t kServerFeatureCount        = 3;
 constexpr std::uint8_t kServerFeatureMask         = (1u << kServerFeatureCount) - 1u;
-constexpr std::uint16_t kServerFeatureProtocolVer = 2;
+constexpr std::uint16_t kServerFeatureProtocolVer = 3;
 
 constexpr std::uint8_t serverFeatureBit(ServerFeature feature) noexcept {
     return static_cast<std::uint8_t>(1u << static_cast<unsigned>(feature));
@@ -33,6 +33,7 @@ public:
     std::uint8_t  changedMask = 0;
     bool          initial     = true;
     bool          canManage   = false;
+    bool          active      = false;
     bool          malformed   = false;
 
     void write(BinaryStream& stream) const override {
@@ -41,6 +42,7 @@ public:
         stream.writeByte(changedMask, "changedMask", "");
         stream.writeBool(initial, "initial", "");
         stream.writeBool(canManage, "canManage", "");
+        stream.writeBool(active, "active", "");
     }
 
     [[nodiscard]] Bedrock::Result<void> read(ReadOnlyBinaryStream& stream) override {
@@ -63,6 +65,10 @@ public:
         auto canManageR = stream.getBool();
         if (!canManageR) return nonstd::make_unexpected(canManageR.error());
         canManage = canManageR.value();
+
+        auto activeR = stream.getBool();
+        if (!activeR) return nonstd::make_unexpected(activeR.error());
+        active = activeR.value();
 
         if ((mask & static_cast<std::uint8_t>(~kServerFeatureMask)) != 0
             || (changedMask & static_cast<std::uint8_t>(~kServerFeatureMask)) != 0) {

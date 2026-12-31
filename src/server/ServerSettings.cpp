@@ -3,6 +3,7 @@
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/service/Bedrock.h"
 
+#include "mc/server/ServerInstance.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/Level.h"
@@ -20,6 +21,7 @@ namespace {
 namespace fs = std::filesystem;
 
 ServerSettings gServerSettings;
+bool           gMultiplayerActive = false;
 
 fs::path serverSettingsFile() {
     auto mod = ll::mod::NativeMod::current();
@@ -41,6 +43,8 @@ std::uint8_t bitFor(net::ServerFeature feature) { return net::serverFeatureBit(f
 } // namespace
 
 ServerSettings const& serverSettings() { return gServerSettings; }
+
+bool serverMultiplayerActive() { return gMultiplayerActive; }
 
 bool playerCanManageSettings(Player const& player) {
     return player.isOperator() || player.mIsHostingPlayer;
@@ -65,6 +69,7 @@ std::uint8_t currentServerFeatureMask() {
 
 void loadServerSettings() {
     gServerSettings = ServerSettings{};
+    gMultiplayerActive = false;
     auto const path = serverSettingsFile();
     std::ifstream in(path, std::ios::binary);
     if (in) {
@@ -123,20 +128,85 @@ void sendServerFeatureState(Player& player) {
     packet.changedMask = 0;
     packet.initial     = true;
     packet.canManage   = playerCanManageSettings(player);
+    packet.active      = gMultiplayerActive;
     try {
         packet.sendTo(player);
     } catch (...) {
     }
 }
 
+namespace {
+
+void sendInitialStateToAllPlayers(Player* joining) {
+    bool joiningSent = false;
+    if (auto level = ll::service::getLevel()) {
+        for (Actor* actor : level->getRuntimeActorList()) {
+            if (actor == nullptr || !actor->isPlayer()) continue;
+            auto* player = static_cast<Player*>(actor);
+            if (player == joining) joiningSent = true;
+            sendServerFeatureState(*player);
+        }
+    }
+    if (joining != nullptr && !joiningSent) sendServerFeatureState(*joining);
+}
+
+void sendInactiveStateToAllPlayers() {
+    if (auto level = ll::service::getLevel()) {
+        net::ServerFeatureStatePacket packet;
+        packet.mask        = currentServerFeatureMask();
+        packet.changedMask = 0;
+        packet.initial     = false;
+        packet.canManage   = false;
+        packet.active      = false;
+        for (Actor* actor : level->getRuntimeActorList()) {
+            if (actor == nullptr || !actor->isPlayer()) continue;
+            try {
+                packet.sendTo(*static_cast<Player*>(actor));
+            } catch (...) {
+            }
+        }
+    }
+}
+
+} // namespace
+
+bool refreshServerMultiplayerState(Player* joining) {
+    auto const level = ll::service::getLevel();
+    bool const dedicated = [&]() {
+        auto instance = ll::service::getServerInstance();
+        return static_cast<bool>(instance) && instance->mIsDedicatedServer;
+    }();
+    bool active = dedicated;
+    if (!active && level) {
+        int players = 0;
+        for (Actor* actor : level->getRuntimeActorList()) {
+            if (actor != nullptr && actor->isPlayer()) ++players;
+        }
+        // LANBroadcast/MultiplayerGame in LevelData are persisted world
+        // settings and are also 1 for ordinary singleplayer worlds. Only the
+        // live connected player count tells us whether a multiplayer session
+        // is actually running.
+        active = players > 1;
+    }
+    if (active == gMultiplayerActive) return false;
+    gMultiplayerActive = active;
+    if (active) {
+        sendInitialStateToAllPlayers(joining);
+        return true;
+    }
+    sendInactiveStateToAllPlayers();
+    return false;
+}
+
 void broadcastServerFeatureState(std::uint8_t changedMask) {
     auto const changed = static_cast<std::uint8_t>(changedMask & net::kServerFeatureMask);
-    if (changed == 0) return;
+    if (changed == 0 || !gMultiplayerActive) return;
 
     net::ServerFeatureStatePacket packet;
     packet.mask        = currentServerFeatureMask();
     packet.changedMask = changed;
     packet.initial     = false;
+    packet.active      = true;
     // Each recipient gets its own canManage value, so broadcast by iterating
     // the server's runtime players instead of sending one shared packet.
     if (auto level = ll::service::getLevel()) {

@@ -7,6 +7,7 @@
 #include "ll/api/event/EventBus.h"
 #include "ll/api/event/player/PlayerDisconnectEvent.h"
 #include "ll/api/event/player/PlayerJoinEvent.h"
+#include "ll/api/event/world/ServerLevelTickEvent.h"
 #include "ll/api/event/server/ServerStoppingEvent.h"
 #include "ll/api/service/Bedrock.h"
 
@@ -267,7 +268,7 @@ public:
         auto const requestedFeature = request.kind == static_cast<std::uint8_t>(net::TimerKind::BreedCooldown)
             ? net::ServerFeature::BreedingCooldown
             : net::ServerFeature::VillagerCure;
-        if (!serverFeatureEnabled(requestedFeature)) return;
+        if (serverMultiplayerActive() && !serverFeatureEnabled(requestedFeature)) return;
         if (!allowRequest(*player)) return;
 
         net::BreedingResponsePacket reply{};
@@ -310,7 +311,7 @@ public:
         if (player == nullptr || !player->isAlive()) {
             return;
         }
-        if (!serverFeatureEnabled(net::ServerFeature::ContainerPreview)) {
+        if (serverMultiplayerActive() && !serverFeatureEnabled(net::ServerFeature::ContainerPreview)) {
             return;
         }
         if (!allowRequest(*player)) {
@@ -347,6 +348,7 @@ public:
 
         Player* player = senderOf(source, callback, request.mSenderSubId);
         if (player == nullptr || !player->isAlive()) return;
+        if (!serverMultiplayerActive()) return;
         if (!playerCanManageSettings(*player)) return;
 
         setServerFeature(static_cast<net::ServerFeature>(request.feature), request.enabled);
@@ -377,7 +379,19 @@ void enableContainerServer() {
         [](ll::event::ServerStoppingEvent&) { clearRateLimits(); }
     ));
     gListeners.push_back(bus.emplaceListener<ll::event::PlayerJoinEvent>(
-        [](ll::event::PlayerJoinEvent& event) { sendServerFeatureState(event.self()); }
+        [](ll::event::PlayerJoinEvent& event) {
+            bool const becameActive = refreshServerMultiplayerState(&event.self());
+            if (!becameActive && serverMultiplayerActive()) sendServerFeatureState(event.self());
+        }
+    ));
+    gListeners.push_back(bus.emplaceListener<ll::event::world::ServerLevelTickEvent>(
+        [](ll::event::world::ServerLevelTickEvent&) {
+            static auto lastCheck = Clock::now();
+            auto const now = Clock::now();
+            if (now - lastCheck < std::chrono::milliseconds(500)) return;
+            lastCheck = now;
+            refreshServerMultiplayerState();
+        }
     ));
 }
 

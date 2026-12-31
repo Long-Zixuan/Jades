@@ -185,7 +185,7 @@ void fillContainerPreview(TargetInfo& info, BlockSource& clientRegion, int dimen
     if (!config::settingsConst().showContainer) {
         return;
     }
-    if (!serverFeatureEnabled(net::ServerFeature::ContainerPreview)) {
+    if (!serverFeatureAllowed(net::ServerFeature::ContainerPreview)) {
         return;
     }
 
