@@ -1207,28 +1207,34 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         int const subtitleW = g.stringWidth(subtitle, 0.85f);
         g.drawString(subtitle, (sw - subtitleW) / 2, sh / 3 + 4, 0xFFB7B7B7u, true, 0.85f);
 
-        int const bw = std::min(132, (sw - 32) / 2 - 3);
+        bool const showMultiplayerButton = client::multiplayerServerFeaturesActive();
+        int const singleBw = std::min(132, (sw - 32) / 2 - 3);
         int const bh = 18;
         int const gap = 6;
         int const by = sh / 2 - 10;
-        Rect const modBtn{sw / 2 - bw - 3, by, bw, bh};
-        Rect const pluginBtn{sw / 2 + 3, by, bw, bh};
-        Rect const doneBtn{sw / 2 - bw / 2, by + bh + 8, bw, bh};
-        drawStoneButton(g, modBtn, i18n::tr("button.modSettings"), modBtn.contains(gMouseX, gMouseY));
-        drawStoneButton(g, pluginBtn, i18n::tr("button.pluginSettings"), pluginBtn.contains(gMouseX, gMouseY));
+        int const bw = showMultiplayerButton
+            ? std::max(24, std::min(132, (sw - 16 - gap * 2) / 3))
+            : singleBw;
+        int const totalW = showMultiplayerButton ? bw * 3 + gap * 2 : bw * 2 + gap;
+        int const rowX = (sw - totalW) / 2;
+        Rect const modBtn{rowX, by, bw, bh};
+        Rect const pluginBtn{rowX + bw + gap, by, bw, bh};
+        Rect const multiBtn{rowX + (bw + gap) * 2, by, bw, bh};
+        Rect const doneBtn{sw / 2 - singleBw / 2, by + bh + 8, singleBw, bh};
+        float const rowTextScale = showMultiplayerButton ? 0.85f : 1.0f;
+        drawStoneButton(g, modBtn, i18n::tr("button.modSettings"), modBtn.contains(gMouseX, gMouseY), rowTextScale);
+        drawStoneButton(g, pluginBtn, i18n::tr("button.pluginSettings"), pluginBtn.contains(gMouseX, gMouseY), rowTextScale);
         drawStoneButton(g, doneBtn, i18n::tr("button.done"), doneBtn.contains(gMouseX, gMouseY));
         gHits.push_back(HitRegion{modBtn, "root:mod"});
         gHits.push_back(HitRegion{pluginBtn, "root:plugins"});
         gHits.push_back(HitRegion{doneBtn, "root:done"});
 
-        Rect const multiBtn{sw / 2 - bw / 2, doneBtn.y + bh + 6, bw, bh};
-        bool const showMultiplayerButton = client::multiplayerServerFeaturesActive();
         if (showMultiplayerButton) {
             if (canManageMultiplayerSettings(client)) {
-                drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), multiBtn.contains(gMouseX, gMouseY));
+                drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), multiBtn.contains(gMouseX, gMouseY), rowTextScale);
                 gHits.push_back(HitRegion{multiBtn, "root:multiplayer"});
             } else {
-                drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), false, 1.0f, 0xFF737680u);
+                drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), false, rowTextScale, 0xFF737680u);
             }
         }
 
@@ -1236,7 +1242,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         int  birthdayYears = 0;
         if (birthdayAge(birthdayYears)) {
             int const eggW = std::min(160, sw - 16);
-            int const eggY = std::max(sh - 28, showMultiplayerButton ? multiBtn.y + bh + 6 : doneBtn.y + bh + 6);
+            int const eggY = std::max(sh - 28, doneBtn.y + bh + 6);
             if (eggY + bh <= sh) {
                 Rect const birthdayBtn{sw / 2 - eggW / 2, eggY, eggW, bh};
                 drawBirthdayButton(g, birthdayBtn, birthdayBtn.contains(gMouseX, gMouseY), birthdayYears);
@@ -1247,8 +1253,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         if (ui::isSpringFestivalSeason()) {
             std::string const greeting = i18n::tr("home.springGreeting");
             int const greetingW = g.stringWidth(greeting, 1.0f);
-            int const greetingY = birthdayShown ? sh - 46
-                : std::max(sh - 22, showMultiplayerButton ? multiBtn.y + bh + 4 : doneBtn.y + bh + 4);
+            int const greetingY = birthdayShown ? sh - 46 : std::max(sh - 22, doneBtn.y + bh + 4);
             g.drawString(greeting, (sw - greetingW) / 2, greetingY, 0xFFFFD15Au, true, 1.0f);
         }
         g.flush();
