@@ -185,5 +185,6 @@
   "server.feature.breedingCooldown": "Animal breeding cooldown display",
   "server.feature.villagerCure": "Zombie villager recovery time display",
   "server.featureDisabledByHost": "{} has been disabled by the host",
-  "server.featureEnabledByHost": "{} has been enabled by the host"
+  "server.featureEnabledByHost": "{} has been enabled by the host",
+  "toggle.serverDisabled": "Disabled by server"
 }

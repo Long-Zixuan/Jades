@@ -185,5 +185,6 @@
   "server.feature.breedingCooldown": "動物の繁殖クールダウン表示",
   "server.feature.villagerCure": "ゾンビ村人の回復時間表示",
   "server.featureDisabledByHost": "{}機能はホストによって無効にされました",
-  "server.featureEnabledByHost": "{}機能はホストによって有効にされました"
+  "server.featureEnabledByHost": "{}機能はホストによって有効にされました",
+  "toggle.serverDisabled": "サーバーで無効"
 }

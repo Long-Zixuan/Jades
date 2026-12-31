@@ -74,6 +74,7 @@ struct UiRow {
     RowKind     kind  = RowKind::Toggle;
     std::string value;
     bool        on    = false;
+    bool        disabled = false;
 };
 
 /// Action name of the keybinding currently waiting for a key press, or empty.
@@ -262,15 +263,23 @@ std::vector<UiRow> buildModRows(int tab) {
 std::vector<UiRow> buildPluginRows() {
     auto const& cfg = config::settingsConst();
     std::vector<UiRow> rows;
-    auto add = [&](char const* key, char const* rowKey, bool value) {
-        rows.push_back(toggleRow(key, i18n::tr(rowKey), value));
+    auto add = [&](char const* key, char const* rowKey, bool value, int serverFeature = -1) {
+        UiRow row = toggleRow(key, i18n::tr(rowKey), value);
+        if (serverFeature >= 0) {
+            auto const feature = static_cast<net::ServerFeature>(serverFeature);
+            if (!client::serverFeatureAllowed(feature)) {
+                row.disabled = true;
+                row.value = i18n::tr("toggle.serverDisabled");
+            }
+        }
+        rows.push_back(std::move(row));
     };
     add("showOwner", "row.showOwner", cfg.showOwner);
     add("showHealth", "row.showHealth", cfg.showHealth);
     add("showArmor", "row.showArmor", cfg.showArmor);
     add("showEffects", "row.showEffects", cfg.showEffects);
     add("showTool", "row.showTool", cfg.showTool);
-    add("showContainer", "row.showContainer", cfg.showContainer);
+    add("showContainer", "row.showContainer", cfg.showContainer, static_cast<int>(net::ServerFeature::ContainerPreview));
     add("showBrewing", "row.showBrewing", cfg.showBrewing);
     add("showBeehive", "row.showBeehive", cfg.showBeehive);
     add("showNoteBlock", "row.showNoteBlock", cfg.showNoteBlock);
@@ -282,8 +291,8 @@ std::vector<UiRow> buildPluginRows() {
     add("showVillager", "row.showVillager", cfg.showVillager);
     add("showHorse", "row.showHorse", cfg.showHorse);
     add("showCropGrowth", "row.showCropGrowth", cfg.showCropGrowth);
-    add("showBreedCooldown", "row.showBreedCooldown", cfg.showBreedCooldown);
-    add("showZombieVillagerCure", "row.showZombieVillagerCure", cfg.showZombieVillagerCure);
+    add("showBreedCooldown", "row.showBreedCooldown", cfg.showBreedCooldown, static_cast<int>(net::ServerFeature::BreedingCooldown));
+    add("showZombieVillagerCure", "row.showZombieVillagerCure", cfg.showZombieVillagerCure, static_cast<int>(net::ServerFeature::VillagerCure));
     add("showCauldronWater", "row.showCauldronWater", cfg.showCauldronWater);
     add("showComposterLevel", "row.showComposterLevel", cfg.showComposterLevel);
     for (auto const& provider : api::listProviders()) {
@@ -318,6 +327,9 @@ std::vector<UiRow> buildServerFeatureRows() {
 
 void applyRow(std::string_view key) {
     auto& cfg = config::settings();
+    if (key == "showContainer" && !client::serverFeatureAllowed(net::ServerFeature::ContainerPreview)) return;
+    if (key == "showBreedCooldown" && !client::serverFeatureAllowed(net::ServerFeature::BreedingCooldown)) return;
+    if (key == "showZombieVillagerCure" && !client::serverFeatureAllowed(net::ServerFeature::VillagerCure)) return;
     if (key.starts_with("provider:")) {
         try { api::toggleProvider(std::stoull(std::string(key.substr(9)))); } catch (...) {}
         return;
@@ -1317,10 +1329,10 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     for (int i = gScroll; i < static_cast<int>(rows.size()) && visible < maxRows; ++i, ++visible) {
         UiRow const& row = rows[static_cast<std::size_t>(i)];
         Rect const rr{mainArea.x, listY + visible * rowH, mainArea.w, rowH - 2};
-        if (row.kind != RowKind::Info && rr.contains(gMouseX, gMouseY)) {
+        if (!row.disabled && row.kind != RowKind::Info && rr.contains(gMouseX, gMouseY)) {
             g.fill(static_cast<float>(rr.x), static_cast<float>(rr.y), static_cast<float>(rr.x + rr.w), static_cast<float>(rr.y + rr.h), 0xFF1C1E2Au);
         }
-        g.drawString(row.label, rr.x + 8, rr.y + 2, 0xFFE2E4F2u, true, 0.85f);
+        g.drawString(row.label, rr.x + 8, rr.y + 2, row.disabled ? 0xFF7A7D89u : 0xFFE2E4F2u, true, 0.85f);
 
         if (row.kind == RowKind::Info) {
             int const vw = g.stringWidth(row.value, 0.85f);
@@ -1328,13 +1340,14 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
             continue;
         }
         Rect const ctrl{rr.x + rr.w - controlW - 4, rr.y, controlW, rr.h};
-        bool const hovered = ctrl.contains(gMouseX, gMouseY);
+        bool const hovered = !row.disabled && ctrl.contains(gMouseX, gMouseY);
         uint32_t textColor = 0xFFFFFFFFu;
         std::string text = row.value;
         bool const bindingHere = row.kind == RowKind::Keybind && row.key == "keybind:" + gBindingAction;
-        if (row.kind == RowKind::Toggle) textColor = row.on ? 0xFF8CFFA3u : 0xFFFF8E8Eu;
+        if (row.disabled) textColor = 0xFF8A8D99u;
+        else if (row.kind == RowKind::Toggle) textColor = row.on ? 0xFF8CFFA3u : 0xFFFF8E8Eu;
         drawStoneButton(g, ctrl, text, hovered, 0.8f, textColor, bindingHere);
-        gHits.push_back(HitRegion{ctrl, "row:" + row.key});
+        if (!row.disabled) gHits.push_back(HitRegion{ctrl, "row:" + row.key});
     }
 
     if (rows.empty()) {

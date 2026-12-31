@@ -191,5 +191,6 @@
   "server.feature.breedingCooldown": "动物繁殖冷却时间显示",
   "server.feature.villagerCure": "僵尸村民恢复时间显示",
   "server.featureDisabledByHost": "{}功能已经被服主关闭",
-  "server.featureEnabledByHost": "{}功能已经被服主开启"
+  "server.featureEnabledByHost": "{}功能已经被服主开启",
+  "toggle.serverDisabled": "服务端已禁用"
 }
