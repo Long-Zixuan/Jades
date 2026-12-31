@@ -42,8 +42,9 @@ struct Settings {
     float positionX = 0.5f;
     float positionY = 10.0f;
     float scale     = 1.0f;
-    float       opacity  = 1.0f;
-    int         profile  = 0;
+    float backgroundOpacity = 0.8f;
+    float textOpacity       = 1.0f;
+    int   profile           = 0;
 
     // Virtual key codes (Keyboard enum). Escape (27) is never a valid binding.
     int keyOpenSettings = 96; // Numpad 0

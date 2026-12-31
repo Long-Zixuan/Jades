@@ -45,7 +45,7 @@ Supports Minecraft Bedrock 26.60.x, LeviLamina 26.60.13, and Windows x64.
 ### Make it yours
 
 - **Themes** — Dark, Classic, One Probe, Create, and Slim.
-- **Opacity** — adjust the HUD background, borders, text, and icons in 10% steps.
+- **Background and text opacity** — set the background opacity (80% by default) and text opacity (100% by default) independently in 10% steps. Item icons follow the text opacity.
 - **Position** — drag the HUD directly on the Position page; press Esc to save and exit.
 - **Profiles** — four independent settings profiles; switch or reset the current one at any time.
 - **Mod name translations** — Minecraft and several popular mods use localized names by default; unknown names stay unchanged.
@@ -115,7 +115,7 @@ These commands work without cheats enabled.
 Extract `dist/jades-client-windows-x64.zip` into the game’s `mods` directory. You should get `mods/jades/jades.dll` and `mods/jades/manifest.json`. Single-player worlds and LAN worlds you host only need the client package.
 
 > [!WARNING]
-> The current version requires Jades on both sides to enter multiplayer. If the host has not installed Jades when playing with friends, or the server you play on does not have the Jades server package installed, you will not be able to enter the game. A solo mode is planned to address both situations.
+> The current version may fail to enter the game in the following two cases: 1. When playing with friends, if the host has not installed Jades, or has a different Jades version from yours. 2. If the server you play on has not installed the Jades server package, or has a different Jades server package version from yours. A new mode is planned to address both situations.
 
 ### Dedicated server
 

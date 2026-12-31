@@ -189,5 +189,7 @@
   "toggle.serverDisabled": "Disabled by server",
   "hud.cauldronEmpty": "Empty",
   "hud.cauldronDye": " ({})",
-  "hud.dyeSeparator": ", "
+  "hud.dyeSeparator": ", ",
+  "row.backgroundOpacity": "Background opacity",
+  "row.textOpacity": "Text opacity"
 }

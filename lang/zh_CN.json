@@ -195,5 +195,7 @@
   "toggle.serverDisabled": "服务端已禁用",
   "hud.cauldronEmpty": "空",
   "hud.cauldronDye": "（{}）",
-  "hud.dyeSeparator": "、"
+  "hud.dyeSeparator": "、",
+  "row.backgroundOpacity": "背景透明度",
+  "row.textOpacity": "文字透明度"
 }

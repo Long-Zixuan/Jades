@@ -548,7 +548,8 @@ void renderJadesHud(
 
     auto const& cfg   = config::settingsConst();
     auto const& theme = (cfg.theme == "dark" && ui::isSpringFestivalSeason()) ? ui::springFestivalTheme() : ui::themeById(cfg.theme);
-    g.setAlpha(cfg.opacity);
+    g.setBackgroundAlpha(cfg.backgroundOpacity);
+    g.setTextAlpha(cfg.textOpacity);
 
     bool const isBlock = target.kind == TargetKind::Block;
     bool const useContainer = isBlock && cfg.showContainer && target.hasContainer && screenW >= 220;

@@ -43,8 +43,10 @@ public:
     /// vanilla 16x16 item size.
     void renderItem(ItemStack const& stack, float x, float y, float scale);
 
-    /// Multiplies the alpha of all subsequent fills, text and item icons.
-    void setAlpha(float alpha);
+    /// Multiplies the alpha of subsequent background fills.
+    void setBackgroundAlpha(float alpha);
+    /// Multiplies the alpha of subsequent text and foreground item icons.
+    void setTextAlpha(float alpha);
 
     /// Saves the current UI clipping rectangle and intersects it with this
     /// logical GUI rectangle. Call popClip() to restore the saved rectangle.
@@ -61,8 +63,9 @@ private:
     int                       mScreenWidth  = 0;
     int                       mScreenHeight = 0;
     float                     mGuiScale     = 1.0f;
-    float                     mAlpha        = 1.0f;
-    bool                      mTextPending  = false;
+    float                     mBackgroundAlpha = 1.0f;
+    float                     mTextAlpha       = 1.0f;
+    bool                      mTextPending    = false;
     std::shared_ptr<Font>     mFont;
 
     struct Impl;

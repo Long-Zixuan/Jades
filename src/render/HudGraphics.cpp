@@ -74,7 +74,9 @@ void HudGraphics::flush() {
     mContext.flushText(0.0f, std::nullopt);
 }
 
-void HudGraphics::setAlpha(float alpha) { mAlpha = std::clamp(alpha, 0.0f, 1.0f); }
+void HudGraphics::setBackgroundAlpha(float alpha) { mBackgroundAlpha = std::clamp(alpha, 0.0f, 1.0f); }
+
+void HudGraphics::setTextAlpha(float alpha) { mTextAlpha = std::clamp(alpha, 0.0f, 1.0f); }
 
 void HudGraphics::pushClip(int x, int y, int w, int h) {
     flush();
@@ -100,7 +102,7 @@ void HudGraphics::fill(float x0, float y0, float x1, float y1, uint32_t argb) {
 
     flush();
     RectangleArea const rect{x0, x1, y0, y1};
-    uint32_t const alphaBits = static_cast<uint32_t>(std::clamp(alphaOf(argb) * mAlpha, 0.0f, 1.0f) * 255.0f) << 24;
+    uint32_t const alphaBits = static_cast<uint32_t>(std::clamp(alphaOf(argb) * mBackgroundAlpha, 0.0f, 1.0f) * 255.0f) << 24;
     uint32_t const shaded = (argb & 0x00FFFFFFu) | alphaBits;
     mContext.fillRectangle(rect, toColor(shaded), alphaOf(shaded));
 }
@@ -126,7 +128,7 @@ void HudGraphics::drawString(
     };
     TextMeasureData const measure{scale, 0.0f, shadow, false, false, ui::TextAlignment::Left};
     CaretMeasureData const caret{0, false};
-    uint32_t const alphaBits = static_cast<uint32_t>(std::clamp(alphaOf(argb) * mAlpha, 0.0f, 1.0f) * 255.0f) << 24;
+    uint32_t const alphaBits = static_cast<uint32_t>(std::clamp(alphaOf(argb) * mTextAlpha, 0.0f, 1.0f) * 255.0f) << 24;
     uint32_t const shaded = (argb & 0x00FFFFFFu) | alphaBits;
     mContext.drawText(
         getFont(),
@@ -169,7 +171,7 @@ void HudGraphics::renderItem(ItemStack const& stack, float x, float y, float sca
         x,
         y,
         false,
-        mAlpha,
+        mTextAlpha,
         1.0f,
         scale,
         0

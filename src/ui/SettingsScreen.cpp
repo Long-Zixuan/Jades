@@ -242,8 +242,10 @@ std::vector<UiRow> buildModRows(int tab) {
     case 1: {
         rows.push_back(cycleRow("theme", i18n::tr("row.theme"), themeLabel(cfg.theme)));
         rows.push_back(actionRow("action:position", i18n::tr("row.position"), i18n::tr("action.adjust")));
-        int const opacityPct = static_cast<int>(cfg.opacity * 100.0f + 0.5f);
-        rows.push_back(cycleRow("opacity", i18n::tr("row.opacity"), std::to_string(opacityPct) + "%"));
+        int const backgroundOpacityPct = static_cast<int>(cfg.backgroundOpacity * 100.0f + 0.5f);
+        rows.push_back(cycleRow("backgroundOpacity", i18n::tr("row.backgroundOpacity"), std::to_string(backgroundOpacityPct) + "%"));
+        int const textOpacityPct = static_cast<int>(cfg.textOpacity * 100.0f + 0.5f);
+        rows.push_back(cycleRow("textOpacity", i18n::tr("row.textOpacity"), std::to_string(textOpacityPct) + "%"));
         rows.push_back(toggleRow("animateSize", i18n::tr("row.animateSize"), cfg.animateSize));
         break;
     }
@@ -390,14 +392,15 @@ void applyRow(std::string_view key) {
     else if (key == "showComposterLevel") cfg.showComposterLevel = !cfg.showComposterLevel;
     else if (key == "animateSize") cfg.animateSize = !cfg.animateSize;
     else if (key == "theme") cfg.theme = std::string(nextThemeId(cfg.theme));
-    else if (key == "opacity") {
+    else if (key == "backgroundOpacity" || key == "textOpacity") {
         static constexpr int kSteps[] = {100, 90, 80, 70, 60, 50, 40, 30, 20};
-        int const pct = static_cast<int>(cfg.opacity * 100.0f + 0.5f);
+        float& value = key == "backgroundOpacity" ? cfg.backgroundOpacity : cfg.textOpacity;
+        int const pct = static_cast<int>(value * 100.0f + 0.5f);
         int next = 100;
         for (std::size_t i = 0; i < std::size(kSteps); ++i) {
             if (kSteps[i] == pct) { next = kSteps[(i + 1) % std::size(kSteps)]; break; }
         }
-        cfg.opacity = static_cast<float>(next) / 100.0f;
+        value = static_cast<float>(next) / 100.0f;
     }
     else if (key == "action:position") {
         gPage            = Page::Position;

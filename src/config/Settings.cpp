@@ -100,7 +100,8 @@ nlohmann::json toJson(Settings const& s) {
     j["positionX"]           = s.positionX;
     j["positionY"]           = s.positionY;
     j["scale"]               = s.scale;
-    j["opacity"]             = s.opacity;
+    j["backgroundOpacity"]   = s.backgroundOpacity;
+    j["textOpacity"]         = s.textOpacity;
     j["keyOpenSettings"]    = s.keyOpenSettings;
     j["keyToggleHud"]       = s.keyToggleHud;
     j["keyOpenRecipes"]     = s.keyOpenRecipes;
@@ -148,7 +149,8 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     readValue(j, "positionX", next.positionX);
     readValue(j, "positionY", next.positionY);
     readValue(j, "scale", next.scale);
-    readValue(j, "opacity", next.opacity);
+    readValue(j, "backgroundOpacity", next.backgroundOpacity);
+    readValue(j, "textOpacity", next.textOpacity);
     readValue(j, "keyOpenSettings", next.keyOpenSettings);
     readValue(j, "keyToggleHud", next.keyToggleHud);
     readValue(j, "keyOpenRecipes", next.keyOpenRecipes);
@@ -168,7 +170,10 @@ bool fromJson(nlohmann::json const& j, Settings& s) {
     next.positionX = std::clamp(next.positionX, 0.0f, 1.0f);
     next.positionY = std::clamp(next.positionY, 0.0f, 10000.0f);
     next.scale     = std::clamp(next.scale, 0.55f, 1.6f);
-    next.opacity = std::clamp(next.opacity, 0.2f, 1.0f);
+    if (!std::isfinite(next.backgroundOpacity)) next.backgroundOpacity = 0.8f;
+    if (!std::isfinite(next.textOpacity)) next.textOpacity = 1.0f;
+    next.backgroundOpacity = std::clamp(next.backgroundOpacity, 0.2f, 1.0f);
+    next.textOpacity       = std::clamp(next.textOpacity, 0.2f, 1.0f);
     auto validKey = [](int key) { return key > 0 && key < Keyboard::Count && key != Keyboard::Escape; };
     if (!validKey(next.keyOpenSettings)) next.keyOpenSettings = 96;
     if (!validKey(next.keyToggleHud)) next.keyToggleHud = 97;
