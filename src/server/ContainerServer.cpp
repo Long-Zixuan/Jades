@@ -334,15 +334,35 @@ public:
     }
 };
 
-} // namespace
+class ServerFeatureChangeRequestHandler final
+    : public ll::network::PacketHandlerBase<ServerFeatureChangeRequestHandler, net::ServerFeatureChangeRequestPacket> {
+public:
+    void handlePacket(
+        NetworkIdentifier const& source,
+        NetEventCallback& callback,
+        ll::network::PacketSide,
+        net::ServerFeatureChangeRequestPacket const& request
+    ) const {
+        if (!gActive.load(std::memory_order_acquire) || !request.valid()) return;
 
+        Player* player = senderOf(source, callback, request.mSenderSubId);
+        if (player == nullptr || !player->isAlive()) return;
+        if (!playerCanManageSettings(*player)) return;
+
+        setServerFeature(static_cast<net::ServerFeature>(request.feature), request.enabled);
+    }
+};
+
+}
 void enableContainerServer() {
     [[maybe_unused]] bool const requestPacketRegistered = net::ContainerRequestPacket::sRegistered;
     [[maybe_unused]] bool const breedingRequestPacketRegistered = net::BreedingRequestPacket::sRegistered;
     [[maybe_unused]] bool const breedingResponsePacketRegistered = net::BreedingResponsePacket::sRegistered;
     [[maybe_unused]] bool const featureStatePacketRegistered = net::ServerFeatureStatePacket::sRegistered;
+    [[maybe_unused]] bool const featureChangeRequestPacketRegistered = net::ServerFeatureChangeRequestPacket::sRegistered;
     [[maybe_unused]] static ContainerRequestHandler const requestHandlerRegistrationProbe{};
     [[maybe_unused]] static BreedingRequestHandler const breedingHandlerRegistrationProbe{};
+    [[maybe_unused]] static ServerFeatureChangeRequestHandler const featureChangeHandlerRegistrationProbe{};
     clearRateLimits();
     gActive.store(true, std::memory_order_release);
     if (!gListeners.empty()) {

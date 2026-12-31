@@ -20,6 +20,7 @@ bool saveServerSettings();
 
 bool serverFeatureEnabled(net::ServerFeature feature);
 std::uint8_t currentServerFeatureMask();
+bool playerCanManageSettings(Player const& player);
 
 /// Returns true when the value actually changed. A change is persisted and
 /// broadcast to all clients (the changers included).

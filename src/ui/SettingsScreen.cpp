@@ -1,8 +1,8 @@
 #include "ui/SettingsScreen.h"
 
 #include "api/JadesProvider.h"
+#include "client/ServerFeatureState.h"
 #include "config/Settings.h"
-#include "server/ServerSettings.h"
 #include "game/ItemStackUtil.h"
 #include "i18n/Language.h"
 #include "render/HudGraphics.h"
@@ -296,19 +296,22 @@ std::vector<UiRow> buildPluginRows() {
     return rows;
 }
 
-bool isHostingClient(ClientInstance& client) {
+bool canManageMultiplayerSettings(ClientInstance& client) {
     auto* player = client.getLocalPlayer();
     if (player == nullptr) return false;
     if (player->mIsHostingPlayer) return true;
-    return static_cast<bool>(ll::service::getServerInstance());
+    if (client::canManageServerFeatures()) return true;
+    return player->isOperator();
 }
 
 std::vector<UiRow> buildServerFeatureRows() {
-    auto const& cfg = server::serverSettings();
     return {
-        toggleRow("server:containerPreview", i18n::tr("row.serverContainerPreview"), cfg.containerPreview),
-        toggleRow("server:breedingCooldown", i18n::tr("row.serverBreedingCooldown"), cfg.breedingCooldown),
-        toggleRow("server:villagerCure", i18n::tr("row.serverVillagerCure"), cfg.villagerCure),
+        toggleRow("server:containerPreview", i18n::tr("row.serverContainerPreview"),
+                  client::serverFeatureEnabled(net::ServerFeature::ContainerPreview)),
+        toggleRow("server:breedingCooldown", i18n::tr("row.serverBreedingCooldown"),
+                  client::serverFeatureEnabled(net::ServerFeature::BreedingCooldown)),
+        toggleRow("server:villagerCure", i18n::tr("row.serverVillagerCure"),
+                  client::serverFeatureEnabled(net::ServerFeature::VillagerCure)),
     };
 }
 
@@ -323,14 +326,26 @@ void applyRow(std::string_view key) {
         return;
     }
     if (key.starts_with("server:")) {
-        auto const& current = server::serverSettings();
         auto const id = key.substr(7);
+        net::ServerFeature feature{};
+        bool found = false;
         if (id == "containerPreview") {
-            server::setServerFeature(net::ServerFeature::ContainerPreview, !current.containerPreview);
+            feature = net::ServerFeature::ContainerPreview;
+            found = true;
         } else if (id == "breedingCooldown") {
-            server::setServerFeature(net::ServerFeature::BreedingCooldown, !current.breedingCooldown);
+            feature = net::ServerFeature::BreedingCooldown;
+            found = true;
         } else if (id == "villagerCure") {
-            server::setServerFeature(net::ServerFeature::VillagerCure, !current.villagerCure);
+            feature = net::ServerFeature::VillagerCure;
+            found = true;
+        }
+        if (!found) return;
+        net::ServerFeatureChangeRequestPacket request;
+        request.feature = static_cast<std::uint8_t>(feature);
+        request.enabled = !client::serverFeatureEnabled(feature);
+        try {
+            request.sendToServer();
+        } catch (...) {
         }
         return;
     }
@@ -811,7 +826,7 @@ void performAction(std::string const& action, ClientInstance& client) {
         return;
     }
     if (action == "root:multiplayer") {
-        if (!isHostingClient(client)) return;
+        if (!canManageMultiplayerSettings(client)) return;
         gPage = Page::MultiplayerSettings;
         gTab = 0;
         gSearchFocused = false;
@@ -1191,7 +1206,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         gHits.push_back(HitRegion{doneBtn, "root:done"});
 
         Rect const multiBtn{sw / 2 - bw / 2, doneBtn.y + bh + 6, bw, bh};
-        if (isHostingClient(client)) {
+        if (canManageMultiplayerSettings(client)) {
             drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), multiBtn.contains(gMouseX, gMouseY));
             gHits.push_back(HitRegion{multiBtn, "root:multiplayer"});
         } else {

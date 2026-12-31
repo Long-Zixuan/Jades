@@ -1,8 +1,11 @@
 #include "server/ServerSettings.h"
 
 #include "ll/api/mod/NativeMod.h"
+#include "ll/api/service/Bedrock.h"
 
+#include "mc/world/actor/Actor.h"
 #include "mc/world/actor/player/Player.h"
+#include "mc/world/level/Level.h"
 
 #include <nlohmann/json.hpp>
 
@@ -38,6 +41,10 @@ std::uint8_t bitFor(net::ServerFeature feature) { return net::serverFeatureBit(f
 } // namespace
 
 ServerSettings const& serverSettings() { return gServerSettings; }
+
+bool playerCanManageSettings(Player const& player) {
+    return player.isOperator() || player.mIsHostingPlayer;
+}
 
 bool serverFeatureEnabled(net::ServerFeature feature) {
     switch (feature) {
@@ -115,6 +122,7 @@ void sendServerFeatureState(Player& player) {
     packet.mask        = currentServerFeatureMask();
     packet.changedMask = 0;
     packet.initial     = true;
+    packet.canManage   = playerCanManageSettings(player);
     try {
         packet.sendTo(player);
     } catch (...) {
@@ -122,13 +130,25 @@ void sendServerFeatureState(Player& player) {
 }
 
 void broadcastServerFeatureState(std::uint8_t changedMask) {
+    auto const changed = static_cast<std::uint8_t>(changedMask & net::kServerFeatureMask);
+    if (changed == 0) return;
+
     net::ServerFeatureStatePacket packet;
     packet.mask        = currentServerFeatureMask();
-    packet.changedMask = static_cast<std::uint8_t>(changedMask & net::kServerFeatureMask);
+    packet.changedMask = changed;
     packet.initial     = false;
-    try {
-        if (packet.changedMask != 0) packet.sendToClients();
-    } catch (...) {
+    // Each recipient gets its own canManage value, so broadcast by iterating
+    // the server's runtime players instead of sending one shared packet.
+    if (auto level = ll::service::getLevel()) {
+        for (Actor* actor : level->getRuntimeActorList()) {
+            if (actor == nullptr || !actor->isPlayer()) continue;
+            auto* player = static_cast<Player*>(actor);
+            packet.canManage = playerCanManageSettings(*player);
+            try {
+                packet.sendTo(*player);
+            } catch (...) {
+            }
+        }
     }
 }
 
