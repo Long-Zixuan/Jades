@@ -3,6 +3,7 @@
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/service/Bedrock.h"
 
+#include "mc/legacy/ActorUniqueID.h"
 #include "mc/server/ServerInstance.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/player/Player.h"
@@ -10,9 +11,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace jades::server {
 
@@ -22,6 +25,7 @@ namespace fs = std::filesystem;
 
 ServerSettings gServerSettings;
 bool           gMultiplayerActive = false;
+std::vector<ActorUniqueID> gPendingInitialPlayers;
 
 fs::path serverSettingsFile() {
     auto mod = ll::mod::NativeMod::current();
@@ -39,6 +43,27 @@ void readBool(nlohmann::json const& j, char const* key, bool& out) {
 }
 
 std::uint8_t bitFor(net::ServerFeature feature) { return net::serverFeatureBit(feature); }
+
+char const* serverFeatureName(net::ServerFeature feature) {
+    switch (feature) {
+    case net::ServerFeature::ContainerPreview: return "容器内容预览";
+    case net::ServerFeature::BreedingCooldown: return "动物繁殖冷却时间显示";
+    case net::ServerFeature::VillagerCure: return "僵尸村民恢复时间显示";
+    }
+    return "";
+}
+
+void announceFeature(Player& player, net::ServerFeature feature, bool enabled) {
+    auto const name = serverFeatureName(feature);
+    if (name[0] == '\0') return;
+    try {
+        std::string message = "§b[jades] §f";
+        message += name;
+        message += enabled ? "功能已经被服主开启" : "功能已经被服主关闭";
+        player.sendMessage(message);
+    } catch (...) {
+    }
+}
 
 } // namespace
 
@@ -70,6 +95,7 @@ std::uint8_t currentServerFeatureMask() {
 void loadServerSettings() {
     gServerSettings = ServerSettings{};
     gMultiplayerActive = false;
+    gPendingInitialPlayers.clear();
     auto const path = serverSettingsFile();
     std::ifstream in(path, std::ios::binary);
     if (in) {
@@ -133,21 +159,37 @@ void sendServerFeatureState(Player& player) {
         packet.sendTo(player);
     } catch (...) {
     }
+
+    // Initial snapshots are accompanied by server-side vanilla chat so the
+    // joining player sees disabled features even without the client mod.
+    auto const mask = packet.mask;
+    for (unsigned i = 0; i < net::kServerFeatureCount; ++i) {
+        auto const feature = static_cast<net::ServerFeature>(i);
+        if ((mask & net::serverFeatureBit(feature)) == 0) {
+            announceFeature(player, feature, false);
+        }
+    }
 }
 
 namespace {
 
-void sendInitialStateToAllPlayers(Player* joining) {
-    bool joiningSent = false;
+void sendSilentStateToAllPlayers() {
     if (auto level = ll::service::getLevel()) {
+        net::ServerFeatureStatePacket packet;
+        packet.mask        = currentServerFeatureMask();
+        packet.changedMask = 0;
+        packet.initial     = false;
+        packet.active      = true;
         for (Actor* actor : level->getRuntimeActorList()) {
             if (actor == nullptr || !actor->isPlayer()) continue;
             auto* player = static_cast<Player*>(actor);
-            if (player == joining) joiningSent = true;
-            sendServerFeatureState(*player);
+            packet.canManage = playerCanManageSettings(*player);
+            try {
+                packet.sendTo(*player);
+            } catch (...) {
+            }
         }
     }
-    if (joining != nullptr && !joiningSent) sendServerFeatureState(*joining);
 }
 
 void sendInactiveStateToAllPlayers() {
@@ -170,7 +212,7 @@ void sendInactiveStateToAllPlayers() {
 
 } // namespace
 
-bool refreshServerMultiplayerState(Player* joining) {
+bool refreshServerMultiplayerState() {
     auto const level = ll::service::getLevel();
     bool const dedicated = [&]() {
         auto instance = ll::service::getServerInstance();
@@ -191,11 +233,45 @@ bool refreshServerMultiplayerState(Player* joining) {
     if (active == gMultiplayerActive) return false;
     gMultiplayerActive = active;
     if (active) {
-        sendInitialStateToAllPlayers(joining);
+        sendSilentStateToAllPlayers();
         return true;
     }
     sendInactiveStateToAllPlayers();
     return false;
+}
+
+void queueServerFeatureInitial(Player& player) {
+    auto const id = player.getOrCreateUniqueID();
+    if (std::find(gPendingInitialPlayers.begin(), gPendingInitialPlayers.end(), id)
+        == gPendingInitialPlayers.end()) {
+        gPendingInitialPlayers.push_back(id);
+    }
+}
+
+void forgetPendingServerFeatureInitial(Player& player) {
+    auto const id = player.getOrCreateUniqueID();
+    gPendingInitialPlayers.erase(
+        std::remove(gPendingInitialPlayers.begin(), gPendingInitialPlayers.end(), id),
+        gPendingInitialPlayers.end()
+    );
+}
+
+void flushPendingServerFeatureInitials() {
+    if (!gMultiplayerActive) return;
+    auto level = ll::service::getLevel();
+    if (!level) return;
+    std::vector<ActorUniqueID> remaining;
+    for (auto const id : gPendingInitialPlayers) {
+        if (Player* player = level->getPlayer(id); player != nullptr) {
+            sendServerFeatureState(*player);
+        } else {
+            // The join event can be delivered just before the player becomes
+            // visible in the level list. Keep the id and try again next tick;
+            // disconnect removes it explicitly.
+            remaining.push_back(id);
+        }
+    }
+    gPendingInitialPlayers.swap(remaining);
 }
 
 void broadcastServerFeatureState(std::uint8_t changedMask) {
@@ -207,16 +283,27 @@ void broadcastServerFeatureState(std::uint8_t changedMask) {
     packet.changedMask = changed;
     packet.initial     = false;
     packet.active      = true;
-    // Each recipient gets its own canManage value, so broadcast by iterating
-    // the server's runtime players instead of sending one shared packet.
+    // A real switch change is a true all-server broadcast. canManage is not
+    // overwritten by this packet on clients; it comes from each player's
+    // initial/silent snapshot instead.
+    try {
+        packet.sendToClients();
+    } catch (...) {
+    }
+
+    // The change notice is also a server-side vanilla chat broadcast, so it
+    // reaches every connected player, not only those with the client mod.
+    auto const newMask = packet.mask;
     if (auto level = ll::service::getLevel()) {
         for (Actor* actor : level->getRuntimeActorList()) {
             if (actor == nullptr || !actor->isPlayer()) continue;
             auto* player = static_cast<Player*>(actor);
-            packet.canManage = playerCanManageSettings(*player);
-            try {
-                packet.sendTo(*player);
-            } catch (...) {
+            for (unsigned i = 0; i < net::kServerFeatureCount; ++i) {
+                auto const feature = static_cast<net::ServerFeature>(i);
+                auto const bit = net::serverFeatureBit(feature);
+                if ((changed & bit) != 0) {
+                    announceFeature(*player, feature, (newMask & bit) != 0);
+                }
             }
         }
     }

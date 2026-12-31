@@ -373,15 +373,18 @@ void enableContainerServer() {
 
     auto& bus = ll::event::EventBus::getInstance();
     gListeners.push_back(bus.emplaceListener<ll::event::PlayerDisconnectEvent>(
-        [](ll::event::PlayerDisconnectEvent& event) { erasePlayer(event.self()); }
+        [](ll::event::PlayerDisconnectEvent& event) {
+            erasePlayer(event.self());
+            forgetPendingServerFeatureInitial(event.self());
+        }
     ));
     gListeners.push_back(bus.emplaceListener<ll::event::ServerStoppingEvent>(
         [](ll::event::ServerStoppingEvent&) { clearRateLimits(); }
     ));
     gListeners.push_back(bus.emplaceListener<ll::event::PlayerJoinEvent>(
         [](ll::event::PlayerJoinEvent& event) {
-            bool const becameActive = refreshServerMultiplayerState(&event.self());
-            if (!becameActive && serverMultiplayerActive()) sendServerFeatureState(event.self());
+            refreshServerMultiplayerState();
+            queueServerFeatureInitial(event.self());
         }
     ));
     gListeners.push_back(bus.emplaceListener<ll::event::world::ServerLevelTickEvent>(
@@ -391,6 +394,7 @@ void enableContainerServer() {
             if (now - lastCheck < std::chrono::milliseconds(500)) return;
             lastCheck = now;
             refreshServerMultiplayerState();
+            flushPendingServerFeatureInitials();
         }
     ));
 }

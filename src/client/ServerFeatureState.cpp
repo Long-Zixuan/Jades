@@ -49,30 +49,14 @@ public:
             return;
         }
         gFeatureMask.store(packet.mask, std::memory_order_release);
-        gCanManage.store(packet.canManage, std::memory_order_release);
+        // Switch-change broadcasts are shared by all players and therefore do
+        // not carry a per-player permission. Snapshots (initial or silent
+        // activation updates) do carry canManage.
+        if (packet.changedMask == 0) {
+            gCanManage.store(packet.canManage, std::memory_order_release);
+        }
         gMultiplayerActive.store(packet.active, std::memory_order_release);
 
-        std::lock_guard lock(gNoticeMutex);
-        if (!packet.active) {
-            gNotices.clear();
-            return;
-        }
-        if (packet.initial) {
-            for (unsigned i = 0; i < net::kServerFeatureCount; ++i) {
-                auto const feature = static_cast<net::ServerFeature>(i);
-                if ((packet.mask & net::serverFeatureBit(feature)) == 0) {
-                    gNotices.push_back(Notice{feature, false});
-                }
-            }
-            return;
-        }
-        for (unsigned i = 0; i < net::kServerFeatureCount; ++i) {
-            auto const feature = static_cast<net::ServerFeature>(i);
-            auto const bit     = net::serverFeatureBit(feature);
-            if ((packet.changedMask & bit) != 0) {
-                gNotices.push_back(Notice{feature, (packet.mask & bit) != 0});
-            }
-        }
     }
 };
 

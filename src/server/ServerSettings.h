@@ -26,10 +26,16 @@ bool playerCanManageSettings(Player const& player);
 /// integrated worlds leave the server feature switches inactive.
 bool serverMultiplayerActive();
 
-/// Recomputes whether the current session is multiplayer. A transition into
-/// multiplayer sends the initial snapshot (including disabled-feature notices)
-/// to every player, including the host. Returns true when it just became active.
-bool refreshServerMultiplayerState(Player* joining = nullptr);
+/// Recomputes whether the current session is multiplayer. A transition sends
+/// only a silent state update to existing players (no chat notices); initial
+/// snapshots with disabled-feature notices are sent when a player joins.
+bool refreshServerMultiplayerState();
+
+/// Newly joined players are queued until the next server tick. If the world
+/// is still singleplayer, the host stays queued until it becomes multiplayer.
+void queueServerFeatureInitial(Player& player);
+void forgetPendingServerFeatureInitial(Player& player);
+void flushPendingServerFeatureInitials();
 
 /// Returns true when the value actually changed. A change is persisted and
 /// broadcast to all clients (the changers included).
