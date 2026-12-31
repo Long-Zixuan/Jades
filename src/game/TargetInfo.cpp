@@ -31,6 +31,7 @@
 #include "mc/world/level/block/actor/BlockActorType.h"
 #include "mc/world/level/block/actor/BeehiveBlockActor.h"
 #include "mc/world/level/block/actor/BrewingStandBlockActor.h"
+#include "mc/world/level/block/actor/CauldronBlockActor.h"
 #include "mc/world/level/block/actor/ComparatorBlockActor.h"
 #include "mc/world/level/block/actor/ItemFrameBlockActor.h"
 #include "mc/world/level/block/actor/JukeboxBlockActor.h"
@@ -815,6 +816,91 @@ std::string noteInstrumentName(SharedTypes::v1_26_20::NoteBlockInstrument instru
     return i18n::tr(index < kKeys.size() ? kKeys[index] : kKeys.back());
 }
 
+std::string localizedDyeItemName(ItemStack const& stack) {
+    std::string name = cleanText(stack.getHoverName());
+    if (name.empty() || looksLikeTranslationKey(name)) {
+        std::string const translated = translateGameKey(name);
+        if (!translated.empty()) name = translated;
+    }
+    return name;
+}
+
+std::string cauldronDyeNames(BlockSource& region, BlockPos const& pos) {
+    auto* raw = region.getBlockEntity(pos);
+    if (raw == nullptr || raw->getType() != BlockActorType::Cauldron) return {};
+    auto* cauldron = static_cast<CauldronBlockActor*>(raw);
+
+    std::vector<std::string> names;
+    for (int i = 0; i < 10; ++i) {
+        ItemStack const& item = cauldron->mItems[i];
+        if (item.isNull() || !item.mItem) continue;
+        std::string const type = item.getTypeName();
+        if (!type.ends_with("_dye")) continue;
+        std::string const name = localizedDyeItemName(item);
+        if (name.empty()) continue;
+        if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+    }
+
+    // After a dye is mixed into water, Bedrock consumes the dye slot and keeps
+    // only CustomColor. Match that color to the nearest of the 16 dye items so
+    // a dyed cauldron still shows a useful localized dye name.
+    if (names.empty() && cauldron->mHasCustomColor && cauldron->mPotionId < 0) {
+        struct DyeDefinition {
+            char const*   id;
+            std::uint32_t rgb;
+        };
+        static constexpr std::array<DyeDefinition, 16> kDyes{{
+            {"minecraft:black_dye",      0x1D1D21u},
+            {"minecraft:red_dye",        0xB02E26u},
+            {"minecraft:green_dye",      0x5E7C16u},
+            {"minecraft:brown_dye",      0x835432u},
+            {"minecraft:blue_dye",       0x3C44AAu},
+            {"minecraft:purple_dye",     0x8932B8u},
+            {"minecraft:cyan_dye",       0x169C9Cu},
+            {"minecraft:light_gray_dye", 0x9D9D97u},
+            {"minecraft:gray_dye",       0x474F52u},
+            {"minecraft:pink_dye",       0xF38BAAu},
+            {"minecraft:lime_dye",       0x80C71Fu},
+            {"minecraft:yellow_dye",     0xFED83Du},
+            {"minecraft:light_blue_dye", 0x3AB3DAu},
+            {"minecraft:magenta_dye",    0xC74EBDu},
+            {"minecraft:orange_dye",     0xF9801Du},
+            {"minecraft:white_dye",      0xF0F0F0u},
+        }};
+        auto const rgb = static_cast<std::uint32_t>(cauldron->mCustomColor) & 0x00FFFFFFu;
+        int const r = static_cast<int>((rgb >> 16) & 0xFFu);
+        int const g = static_cast<int>((rgb >> 8) & 0xFFu);
+        int const b = static_cast<int>(rgb & 0xFFu);
+        DyeDefinition const* best = nullptr;
+        int bestDistance = std::numeric_limits<int>::max();
+        for (auto const& dye : kDyes) {
+            int const dr = r - static_cast<int>((dye.rgb >> 16) & 0xFFu);
+            int const dg = g - static_cast<int>((dye.rgb >> 8) & 0xFFu);
+            int const db = b - static_cast<int>(dye.rgb & 0xFFu);
+            int const distance = dr * dr + dg * dg + db * db;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = &dye;
+            }
+        }
+        if (best != nullptr) {
+            ItemStack dye{};
+            dye.reinit(best->id, 1, 0);
+            if (!dye.isNull() && dye.mItem) {
+                std::string const name = localizedDyeItemName(dye);
+                if (!name.empty()) names.push_back(name);
+            }
+        }
+    }
+
+    std::string out;
+    for (auto const& name : names) {
+        if (!out.empty()) out += i18n::tr("hud.dyeSeparator");
+        out += name;
+    }
+    return out;
+}
+
 void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& pos, Block const& block) {
     auto const& cfg = config::settingsConst();
     auto const& id = info.typeId;
@@ -844,9 +930,16 @@ void appendBlockExtras(TargetInfo& info, BlockSource& region, BlockPos const& po
             if (liquidType == CauldronLiquidType::Water) {
                 if (auto fill = block.getState<int>(VanillaStates::FillLevel())) {
                     int const level = std::clamp(*fill, 0, 6);
-                    info.extraLines.push_back(
-                        InfoLine{i18n::format("hud.cauldronWater", {std::to_string(level)})}
-                    );
+                    if (level == 0) {
+                        info.extraLines.push_back(InfoLine{i18n::tr("hud.cauldronEmpty")});
+                    } else {
+                        std::string line = i18n::format("hud.cauldronWater", {std::to_string(level)});
+                        std::string const dye = cauldronDyeNames(region, pos);
+                        if (!dye.empty()) {
+                            line += i18n::format("hud.cauldronDye", {dye});
+                        }
+                        info.extraLines.push_back(InfoLine{std::move(line)});
+                    }
                 }
             } else if (liquidType == CauldronLiquidType::Lava) {
                 info.extraLines.push_back(InfoLine{i18n::tr("hud.cauldronLava")});

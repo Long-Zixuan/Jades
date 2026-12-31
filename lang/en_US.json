@@ -186,5 +186,8 @@
   "server.feature.villagerCure": "Zombie villager recovery time display",
   "server.featureDisabledByHost": "{} has been disabled by the host",
   "server.featureEnabledByHost": "{} has been enabled by the host",
-  "toggle.serverDisabled": "Disabled by server"
+  "toggle.serverDisabled": "Disabled by server",
+  "hud.cauldronEmpty": "Empty",
+  "hud.cauldronDye": " ({})",
+  "hud.dyeSeparator": ", "
 }

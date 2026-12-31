@@ -186,5 +186,8 @@
   "server.feature.villagerCure": "ゾンビ村人の回復時間表示",
   "server.featureDisabledByHost": "{}機能はホストによって無効にされました",
   "server.featureEnabledByHost": "{}機能はホストによって有効にされました",
-  "toggle.serverDisabled": "サーバーで無効"
+  "toggle.serverDisabled": "サーバーで無効",
+  "hud.cauldronEmpty": "空",
+  "hud.cauldronDye": "（{}）",
+  "hud.dyeSeparator": "、"
 }
