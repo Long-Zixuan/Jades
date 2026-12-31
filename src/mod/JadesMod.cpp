@@ -1,12 +1,14 @@
 #include "mod/JadesMod.h"
 
 #include "server/ContainerServer.h"
+#include "server/ServerSettings.h"
 
 #include "ll/api/mod/RegisterHelper.h"
 
 #if defined(JADES_CLIENT)
 #include "client/ContainerPreview.h"
 #include "client/BreedingPreview.h"
+#include "client/ServerFeatureState.h"
 #include "config/Settings.h"
 #include "i18n/Language.h"
 #include "game/TargetInfo.h"
@@ -151,6 +153,14 @@ void onAfterUIRender(ll::event::AfterUIRenderEvent& event) {
 
         if (!client) {
             return;
+        }
+
+        // Host feature changes are queued by the network handler and consumed
+        // here on the game's UI thread before any early HUD visibility return.
+        if (auto* player = client->getLocalPlayer(); player != nullptr) {
+            for (auto const& notice : client::takeServerFeatureNotifications()) {
+                player->sendMessage("§b[jades] §f" + notice);
+            }
         }
 
         // The settings screen is a client-side modal overlay. While it is open
@@ -333,7 +343,9 @@ bool JadesMod::enable() {
     g_usesRequested.store(false, std::memory_order_release);
     client::enableContainerPreview();
     client::enableBreedingPreview();
+    client::enableServerFeatureState();
 #endif
+    server::loadServerSettings();
     server::enableContainerServer();
 #if defined(JADES_CLIENT)
     getSelf().getLogger().info("jades enabled: HUD, NumPad0 settings, NumPad1 toggle and local host bridge registered.");
@@ -353,6 +365,7 @@ bool JadesMod::disable() {
     config::saveSettings();
     client::disableContainerPreview();
     client::disableBreedingPreview();
+    client::disableServerFeatureState();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);
@@ -376,6 +389,7 @@ bool JadesMod::unload() {
     config::saveSettings();
     client::disableContainerPreview();
     client::disableBreedingPreview();
+    client::disableServerFeatureState();
     g_hudVisible    = true;
     g_toggleKeyHeld = false;
     g_toggleRequested.store(false, std::memory_order_release);

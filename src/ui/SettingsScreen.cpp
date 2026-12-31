@@ -2,6 +2,7 @@
 
 #include "api/JadesProvider.h"
 #include "config/Settings.h"
+#include "server/ServerSettings.h"
 #include "game/ItemStackUtil.h"
 #include "i18n/Language.h"
 #include "render/HudGraphics.h"
@@ -19,6 +20,7 @@
 
 #include "mc/client/game/ClientInstance.h"
 #include "mc/client/gui/GuiData.h"
+#include "mc/client/player/LocalPlayer.h"
 #include "mc/deps/input/HIDController.h"
 #include "mc/deps/input/Keyboard.h"
 #include "mc/deps/input/MouseAction.h"
@@ -62,7 +64,7 @@ struct HitRegion {
     std::string action;
 };
 
-enum class Page { Home, ModSettings, PluginSettings, Position };
+enum class Page { Home, ModSettings, PluginSettings, Position, MultiplayerSettings };
 
 enum class RowKind { Toggle, Cycle, Info, Action, Header, Keybind };
 
@@ -294,6 +296,22 @@ std::vector<UiRow> buildPluginRows() {
     return rows;
 }
 
+bool isHostingClient(ClientInstance& client) {
+    auto* player = client.getLocalPlayer();
+    if (player == nullptr) return false;
+    if (player->mIsHostingPlayer) return true;
+    return static_cast<bool>(ll::service::getServerInstance());
+}
+
+std::vector<UiRow> buildServerFeatureRows() {
+    auto const& cfg = server::serverSettings();
+    return {
+        toggleRow("server:containerPreview", i18n::tr("row.serverContainerPreview"), cfg.containerPreview),
+        toggleRow("server:breedingCooldown", i18n::tr("row.serverBreedingCooldown"), cfg.breedingCooldown),
+        toggleRow("server:villagerCure", i18n::tr("row.serverVillagerCure"), cfg.villagerCure),
+    };
+}
+
 void applyRow(std::string_view key) {
     auto& cfg = config::settings();
     if (key.starts_with("provider:")) {
@@ -302,6 +320,18 @@ void applyRow(std::string_view key) {
     }
     if (key.starts_with("keybind:")) {
         if (bindingField(key.substr(8)) != nullptr) gBindingAction = std::string(key.substr(8));
+        return;
+    }
+    if (key.starts_with("server:")) {
+        auto const& current = server::serverSettings();
+        auto const id = key.substr(7);
+        if (id == "containerPreview") {
+            server::setServerFeature(net::ServerFeature::ContainerPreview, !current.containerPreview);
+        } else if (id == "breedingCooldown") {
+            server::setServerFeature(net::ServerFeature::BreedingCooldown, !current.breedingCooldown);
+        } else if (id == "villagerCure") {
+            server::setServerFeature(net::ServerFeature::VillagerCure, !current.villagerCure);
+        }
         return;
     }
     if (key == "showBlocks") cfg.showBlocks = !cfg.showBlocks;
@@ -780,6 +810,15 @@ void performAction(std::string const& action, ClientInstance& client) {
         gScroll = 0;
         return;
     }
+    if (action == "root:multiplayer") {
+        if (!isHostingClient(client)) return;
+        gPage = Page::MultiplayerSettings;
+        gTab = 0;
+        gSearchFocused = false;
+        gSearch.clear();
+        gScroll = 0;
+        return;
+    }
     if (action == "root:birthday") {
         openBirthdayLinks();
         return;
@@ -1151,11 +1190,19 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         gHits.push_back(HitRegion{pluginBtn, "root:plugins"});
         gHits.push_back(HitRegion{doneBtn, "root:done"});
 
+        Rect const multiBtn{sw / 2 - bw / 2, doneBtn.y + bh + 6, bw, bh};
+        if (isHostingClient(client)) {
+            drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), multiBtn.contains(gMouseX, gMouseY));
+            gHits.push_back(HitRegion{multiBtn, "root:multiplayer"});
+        } else {
+            drawStoneButton(g, multiBtn, i18n::tr("button.multiplayerSettings"), false, 1.0f, 0xFF737680u);
+        }
+
         bool birthdayShown = false;
         int  birthdayYears = 0;
         if (birthdayAge(birthdayYears)) {
             int const eggW = std::min(160, sw - 16);
-            int const eggY = std::max(sh - 28, by + bh + 8 + bh + 6);
+            int const eggY = std::max(sh - 28, multiBtn.y + bh + 6);
             if (eggY + bh <= sh) {
                 Rect const birthdayBtn{sw / 2 - eggW / 2, eggY, eggW, bh};
                 drawBirthdayButton(g, birthdayBtn, birthdayBtn.contains(gMouseX, gMouseY), birthdayYears);
@@ -1166,7 +1213,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         if (ui::isSpringFestivalSeason()) {
             std::string const greeting = i18n::tr("home.springGreeting");
             int const greetingW = g.stringWidth(greeting, 1.0f);
-            int const greetingY = birthdayShown ? sh - 46 : sh - 22;
+            int const greetingY = birthdayShown ? sh - 46 : std::max(sh - 22, multiBtn.y + bh + 4);
             g.drawString(greeting, (sw - greetingW) / 2, greetingY, 0xFFFFD15Au, true, 1.0f);
         }
         g.flush();
@@ -1179,6 +1226,7 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     int const top = 46;
     int const footerY = sh - 23;
     bool const isMod = gPage == Page::ModSettings;
+    bool const isServer = gPage == Page::MultiplayerSettings;
 
     // Bottom-right buttons.
     int const btnH = 16;
@@ -1190,8 +1238,9 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
     gHits.push_back(HitRegion{backBtn, "back"});
     gHits.push_back(HitRegion{saveBtn, "save_exit"});
 
-    std::vector<UiRow> allRows = isMod ? buildModRows(gTab) : buildPluginRows();
-    std::string const query = toLower(gSearch);
+    std::vector<UiRow> allRows = isMod ? buildModRows(gTab)
+        : (isServer ? buildServerFeatureRows() : buildPluginRows());
+    std::string const query = isServer ? std::string{} : toLower(gSearch);
     std::vector<UiRow> rows;
     for (auto const& row : allRows) {
         if (matches(row.label, query)) rows.push_back(row);
@@ -1221,6 +1270,10 @@ void renderSettings(MinecraftUIRenderContext& context, ClientInstance& client) {
         }
         mainArea = Rect{sidebar.x + sidebar.w + 8, top, sw - (sidebar.x + sidebar.w + 8) - 8, sh - top - 28};
         g.drawString(i18n::tr(kModTabs[static_cast<std::size_t>(gTab)]), mainArea.x + 6, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
+    } else if (isServer) {
+        mainArea = Rect{12, top, sw - 24, sh - top - 28};
+        g.drawString(i18n::tr("button.multiplayerSettings"), mainArea.x + 4, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);
+        gSearchRect = {};
     } else {
         mainArea = Rect{12, top, sw - 24, sh - top - 28};
         g.drawString(i18n::tr("settings.pluginsTitle"), mainArea.x + 4, mainArea.y + 1, 0xFFAEB5D8u, false, 0.9f);

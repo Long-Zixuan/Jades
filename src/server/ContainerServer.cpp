@@ -1,10 +1,12 @@
 #include "server/ContainerServer.h"
 
+#include "server/ServerSettings.h"
 #include "net/ContainerProtocol.h"
 #include "net/BreedingProtocol.h"
 
 #include "ll/api/event/EventBus.h"
 #include "ll/api/event/player/PlayerDisconnectEvent.h"
+#include "ll/api/event/player/PlayerJoinEvent.h"
 #include "ll/api/event/server/ServerStoppingEvent.h"
 #include "ll/api/service/Bedrock.h"
 
@@ -262,6 +264,10 @@ public:
 
         Player* player = senderOf(source, callback, request.mSenderSubId);
         if (player == nullptr || !player->isAlive()) return;
+        auto const requestedFeature = request.kind == static_cast<std::uint8_t>(net::TimerKind::BreedCooldown)
+            ? net::ServerFeature::BreedingCooldown
+            : net::ServerFeature::VillagerCure;
+        if (!serverFeatureEnabled(requestedFeature)) return;
         if (!allowRequest(*player)) return;
 
         net::BreedingResponsePacket reply{};
@@ -304,6 +310,9 @@ public:
         if (player == nullptr || !player->isAlive()) {
             return;
         }
+        if (!serverFeatureEnabled(net::ServerFeature::ContainerPreview)) {
+            return;
+        }
         if (!allowRequest(*player)) {
             return;
         }
@@ -331,6 +340,7 @@ void enableContainerServer() {
     [[maybe_unused]] bool const requestPacketRegistered = net::ContainerRequestPacket::sRegistered;
     [[maybe_unused]] bool const breedingRequestPacketRegistered = net::BreedingRequestPacket::sRegistered;
     [[maybe_unused]] bool const breedingResponsePacketRegistered = net::BreedingResponsePacket::sRegistered;
+    [[maybe_unused]] bool const featureStatePacketRegistered = net::ServerFeatureStatePacket::sRegistered;
     [[maybe_unused]] static ContainerRequestHandler const requestHandlerRegistrationProbe{};
     [[maybe_unused]] static BreedingRequestHandler const breedingHandlerRegistrationProbe{};
     clearRateLimits();
@@ -345,6 +355,9 @@ void enableContainerServer() {
     ));
     gListeners.push_back(bus.emplaceListener<ll::event::ServerStoppingEvent>(
         [](ll::event::ServerStoppingEvent&) { clearRateLimits(); }
+    ));
+    gListeners.push_back(bus.emplaceListener<ll::event::PlayerJoinEvent>(
+        [](ll::event::PlayerJoinEvent& event) { sendServerFeatureState(event.self()); }
     ));
 }
 

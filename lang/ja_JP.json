@@ -176,5 +176,14 @@
   "row.showComposterLevel": "コンポスターの堆肥量を表示",
   "hud.composterLevel": "堆肥: {} / 8",
   "hud.cauldronLava": "溶岩",
-  "hud.cauldronPowderSnow": "粉雪"
+  "hud.cauldronPowderSnow": "粉雪",
+  "button.multiplayerSettings": "マルチプレイ設定",
+  "row.serverContainerPreview": "コンテナ内容プレビュー",
+  "row.serverBreedingCooldown": "動物の繁殖クールダウン表示",
+  "row.serverVillagerCure": "ゾンビ村人の回復時間表示",
+  "server.feature.containerPreview": "コンテナ内容プレビュー",
+  "server.feature.breedingCooldown": "動物の繁殖クールダウン表示",
+  "server.feature.villagerCure": "ゾンビ村人の回復時間表示",
+  "server.featureDisabledByHost": "{}機能はホストによって無効にされました",
+  "server.featureEnabledByHost": "{}機能はホストによって有効にされました"
 }

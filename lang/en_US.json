@@ -176,5 +176,14 @@
   "row.showComposterLevel": "Show composter level",
   "hud.composterLevel": "Compost: {} / 8",
   "hud.cauldronLava": "Lava",
-  "hud.cauldronPowderSnow": "Powder Snow"
+  "hud.cauldronPowderSnow": "Powder Snow",
+  "button.multiplayerSettings": "Multiplayer Settings",
+  "row.serverContainerPreview": "Container contents preview",
+  "row.serverBreedingCooldown": "Animal breeding cooldown display",
+  "row.serverVillagerCure": "Zombie villager recovery time display",
+  "server.feature.containerPreview": "Container contents preview",
+  "server.feature.breedingCooldown": "Animal breeding cooldown display",
+  "server.feature.villagerCure": "Zombie villager recovery time display",
+  "server.featureDisabledByHost": "{} has been disabled by the host",
+  "server.featureEnabledByHost": "{} has been enabled by the host"
 }

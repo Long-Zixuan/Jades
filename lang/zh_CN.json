@@ -182,5 +182,14 @@
   "row.showComposterLevel": "显示堆肥桶堆肥量",
   "hud.composterLevel": "堆肥: {} / 8",
   "hud.cauldronLava": "岩浆",
-  "hud.cauldronPowderSnow": "细雪"
+  "hud.cauldronPowderSnow": "细雪",
+  "button.multiplayerSettings": "多人游戏设置",
+  "row.serverContainerPreview": "容器内容预览",
+  "row.serverBreedingCooldown": "动物繁殖冷却时间显示",
+  "row.serverVillagerCure": "僵尸村民恢复时间显示",
+  "server.feature.containerPreview": "容器内容预览",
+  "server.feature.breedingCooldown": "动物繁殖冷却时间显示",
+  "server.feature.villagerCure": "僵尸村民恢复时间显示",
+  "server.featureDisabledByHost": "{}功能已经被服主关闭",
+  "server.featureEnabledByHost": "{}功能已经被服主开启"
 }

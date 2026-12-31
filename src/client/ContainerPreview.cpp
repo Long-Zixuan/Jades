@@ -1,5 +1,6 @@
 #include "client/ContainerPreview.h"
 
+#include "client/ServerFeatureState.h"
 #include "config/Settings.h"
 #include "game/ItemStackUtil.h"
 #include "game/TargetInfo.h"
@@ -182,6 +183,9 @@ void fillContainerPreview(TargetInfo& info, BlockSource& clientRegion, int dimen
         return;
     }
     if (!config::settingsConst().showContainer) {
+        return;
+    }
+    if (!serverFeatureEnabled(net::ServerFeature::ContainerPreview)) {
         return;
     }
 
