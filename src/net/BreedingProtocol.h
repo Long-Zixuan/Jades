@@ -10,8 +10,13 @@
 
 namespace jades::net {
 
-/// Wire protocol for the optional server-side breeding cooldown lookup.
-inline constexpr std::uint16_t kBreedingProtocolVersion = 2;
+/// Wire protocol for the optional server-side entity timer lookup.
+enum class TimerKind : std::uint8_t {
+    BreedCooldown = 0,
+    VillagerCure  = 1,
+};
+
+inline constexpr std::uint16_t kBreedingProtocolVersion = 3;
 
 /// client -> server: ask for the breeding cooldown of the entity at this position.
 class BreedingRequestPacket final : public ll::network::PacketBase<BreedingRequestPacket> {
@@ -24,6 +29,7 @@ public:
     float         x         = 0.0f;
     float         y         = 0.0f;
     float         z         = 0.0f;
+    std::uint8_t  kind      = 0;
     bool          malformed = false;
 
     void write(BinaryStream& stream) const override {
@@ -33,6 +39,7 @@ public:
         stream.writeFloat(x, "x", "");
         stream.writeFloat(y, "y", "");
         stream.writeFloat(z, "z", "");
+        stream.writeByte(kind, "kind", "");
     }
 
     [[nodiscard]] Bedrock::Result<void> read(ReadOnlyBinaryStream& stream) override {
@@ -57,12 +64,17 @@ public:
         auto zR = stream.getFloat();
         if (!zR) return nonstd::make_unexpected(zR.error());
         z = zR.value();
+        auto kindR = stream.getByte();
+        if (!kindR) return nonstd::make_unexpected(kindR.error());
+        kind = kindR.value();
+        if (kind > static_cast<std::uint8_t>(TimerKind::VillagerCure)) malformed = true;
         return {};
     }
 
     [[nodiscard]] bool valid() const noexcept {
         return !malformed && version == kBreedingProtocolVersion && requestId != 0
-            && std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
+            && std::isfinite(x) && std::isfinite(y) && std::isfinite(z)
+            && kind <= static_cast<std::uint8_t>(TimerKind::VillagerCure);
     }
 };
 
@@ -77,6 +89,7 @@ public:
     float         x         = 0.0f;
     float         y         = 0.0f;
     float         z         = 0.0f;
+    std::uint8_t  kind      = 0;
     bool          available = false;
     bool          breedable = false;
     std::int32_t  cooldownTicks = 0;
@@ -91,6 +104,7 @@ public:
         stream.writeFloat(x, "x", "");
         stream.writeFloat(y, "y", "");
         stream.writeFloat(z, "z", "");
+        stream.writeByte(kind, "kind", "");
         stream.writeBool(available, "available", "");
         stream.writeBool(breedable, "breedable", "");
         stream.writeSignedInt(cooldownTicks, "cooldownTicks", "");
@@ -121,6 +135,11 @@ public:
         if (!zR) return nonstd::make_unexpected(zR.error());
         z = zR.value();
 
+        auto kindR = stream.getByte();
+        if (!kindR) return nonstd::make_unexpected(kindR.error());
+        kind = kindR.value();
+        if (kind > static_cast<std::uint8_t>(TimerKind::VillagerCure)) malformed = true;
+
         auto availableR = stream.getBool();
         if (!availableR) return nonstd::make_unexpected(availableR.error());
         available = availableR.value();
@@ -148,6 +167,7 @@ public:
     [[nodiscard]] bool valid() const noexcept {
         return !malformed && version == kBreedingProtocolVersion && requestId != 0
             && std::isfinite(x) && std::isfinite(y) && std::isfinite(z)
+            && kind <= static_cast<std::uint8_t>(TimerKind::VillagerCure)
             && cooldownTicks >= 0 && cooldownTicks <= 1000000
             && conversionTicks >= 0 && conversionTicks <= 1000000;
     }

@@ -12,14 +12,14 @@
 #include "mc/network/NetEventCallback.h"
 #include "mc/network/ServerNetworkHandler.h"
 #include "mc/world/actor/Actor.h"
-#include "mc/world/item/ItemStack.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
-#include <cstdio>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -30,11 +30,14 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-constexpr auto kRefreshInterval = std::chrono::milliseconds(250);
-constexpr auto kSnapshotTtl     = std::chrono::milliseconds(1200);
-constexpr auto kInvalidBackoff  = std::chrono::seconds(5);
-constexpr int  kMaxAttempts     = 8;
-constexpr float kPositionTolSq  = 0.75f * 0.75f;
+constexpr int  kTimerKinds        = 2;
+constexpr int  kKindBreedCooldown = 0;
+constexpr int  kKindVillagerCure  = 1;
+constexpr auto kRefreshInterval   = std::chrono::milliseconds(250);
+constexpr auto kSnapshotTtl       = std::chrono::milliseconds(1200);
+constexpr auto kInvalidBackoff    = std::chrono::seconds(5);
+constexpr int  kMaxAttempts       = 8;
+constexpr float kPositionTolSq    = 0.75f * 0.75f;
 
 struct Key {
     std::int32_t dimension = 0;
@@ -44,11 +47,8 @@ struct Key {
 };
 
 struct Snapshot {
-    Key              key{};
-    bool             breedable     = false;
-    int              cooldownTicks = 0;
-    bool             converting    = false;
-    int              conversionTicks = 0;
+    Key               key{};
+    int               ticks = 0;
     Clock::time_point received{};
 };
 
@@ -66,9 +66,9 @@ struct Backoff {
 
 std::atomic<bool>      gActive{false};
 std::mutex             gMutex;
-std::optional<Snapshot> gSnapshot;
-std::optional<Pending> gPending;
-std::optional<Backoff> gBackoff;
+std::array<std::optional<Snapshot>, kTimerKinds> gSnapshots;
+std::array<std::optional<Pending>, kTimerKinds>  gPending;
+std::array<std::optional<Backoff>, kTimerKinds>  gBackoffs;
 std::uint64_t          gNextRequestId = 1;
 ll::event::ListenerPtr gExitListener;
 
@@ -102,7 +102,7 @@ std::string formatCooldown(int ticks) {
     return buffer;
 }
 
-void appendLine(TargetInfo& info, int ticks) {
+void appendBreedLine(TargetInfo& info, int ticks) {
     if (ticks > 0) {
         info.extraLines.push_back(InfoLine{i18n::format("hud.breedCooldown", {formatCooldown(ticks)})});
     } else {
@@ -110,7 +110,7 @@ void appendLine(TargetInfo& info, int ticks) {
     }
 }
 
-void appendConversionLine(TargetInfo& info, int ticks) {
+void appendCureLine(TargetInfo& info, int ticks) {
     if (ticks > 0) {
         info.extraLines.push_back(InfoLine{i18n::format("hud.converting", {formatCooldown(ticks)})});
     } else {
@@ -130,29 +130,28 @@ public:
         if (!gActive.load(std::memory_order_acquire) || !fromServer(callback) || !packet.valid()) {
             return;
         }
+        int const kind = static_cast<int>(packet.kind);
+        if (kind < 0 || kind >= kTimerKinds) return;
 
         auto now = Clock::now();
         std::lock_guard lock(gMutex);
-        if (!gPending || packet.requestId != gPending->requestId) {
-            return;
-        }
-        gPending->attempts = 0;
+        auto& pending = gPending[static_cast<std::size_t>(kind)];
+        if (!pending || packet.requestId != pending->requestId) return;
+
+        pending->attempts = 0;
         if (!packet.available) {
-            if (gSnapshot && near(gSnapshot->key, gPending->key)) {
-                gSnapshot.reset();
+            if (gSnapshots[static_cast<std::size_t>(kind)]
+                && near(gSnapshots[static_cast<std::size_t>(kind)]->key, pending->key)) {
+                gSnapshots[static_cast<std::size_t>(kind)].reset();
             }
-            gBackoff = Backoff{gPending->key, now + kInvalidBackoff};
+            gBackoffs[static_cast<std::size_t>(kind)] = Backoff{pending->key, now + kInvalidBackoff};
             return;
         }
-        gSnapshot = Snapshot{
-            gPending->key,
-            packet.breedable,
-            packet.cooldownTicks,
-            packet.converting,
-            packet.conversionTicks,
-            now,
-        };
-        gBackoff.reset();
+
+        int const ticks = kind == kKindBreedCooldown ? packet.cooldownTicks : packet.conversionTicks;
+        gSnapshots[static_cast<std::size_t>(kind)] =
+            Snapshot{pending->key, std::max(0, ticks), now};
+        gBackoffs[static_cast<std::size_t>(kind)].reset();
     }
 };
 
@@ -160,9 +159,9 @@ public:
 
 void resetBreedingPreview() {
     std::lock_guard lock(gMutex);
-    gSnapshot.reset();
-    gPending.reset();
-    gBackoff.reset();
+    gSnapshots.fill(std::nullopt);
+    gPending.fill(std::nullopt);
+    gBackoffs.fill(std::nullopt);
 }
 
 void enableBreedingPreview() {
@@ -189,85 +188,90 @@ void disableBreedingPreview() {
 
 void fillBreedingPreview(TargetInfo& info, Actor const& actor) {
     auto const& cfg = config::settingsConst();
-    if (!cfg.showBreedCooldown && !cfg.showZombieVillagerCure) return;
     if (actor.isPlayer()) return;
 
+    bool const zombieVillager =
+        info.typeId == "minecraft:zombie_villager" || info.typeId == "minecraft:zombie_villager_v2";
+    bool const wantBreed = cfg.showBreedCooldown && !actor.isBaby();
+    bool const wantCure  = cfg.showZombieVillagerCure && zombieVillager;
+    if (!wantBreed && !wantCure) return;
+
+    bool breedHandled = false;
     // A server build, or a client reading a local host's server half, may have
     // the real component. On a normal client it is absent and the bridge below
-    // asks the server for the same values.
-    if (cfg.showBreedCooldown && !actor.isBaby()) {
+    // asks the server for the same value.
+    if (wantBreed) {
         try {
             if (auto breedable = actor.getEntityContext().tryGetComponent<BreedableComponent>()) {
-                appendLine(info, breedable->mBreedCooldown);
-                return;
+                appendBreedLine(info, breedable->mBreedCooldown);
+                breedHandled = true;
             }
         } catch (...) {
         }
     }
 
     if (!gActive.load(std::memory_order_acquire)) return;
-
     auto const key = makeKey(actor);
-    auto const now = Clock::now();
-    bool have = false;
-    bool breedable = false;
-    int  cooldownTicks = 0;
-    bool converting = false;
-    int  conversionTicks = 0;
-    std::optional<net::BreedingRequestPacket> outgoing;
 
-    {
-        std::lock_guard lock(gMutex);
-        if (gSnapshot && near(gSnapshot->key, key) && now - gSnapshot->received <= kSnapshotTtl) {
-            have            = true;
-            breedable       = gSnapshot->breedable;
-            cooldownTicks   = gSnapshot->cooldownTicks;
-            converting      = gSnapshot->converting;
-            conversionTicks = gSnapshot->conversionTicks;
-        }
-        if (!have) {
-            if (gBackoff && near(gBackoff->key, key) && now < gBackoff->until) {
-                return;
-            }
+    for (int kind = 0; kind < kTimerKinds; ++kind) {
+        if (kind == kKindBreedCooldown && (!wantBreed || breedHandled)) continue;
+        if (kind == kKindVillagerCure && !wantCure) continue;
 
-            if (!gPending || !near(gPending->key, key)) {
-                gPending = Pending{key, 0, {}, 0};
-            }
-            auto& pending = *gPending;
-            if (pending.requestId != 0 && now - pending.sentAt < kRefreshInterval) {
-                return;
-            }
-            if (pending.attempts >= kMaxAttempts) {
-                gPending.reset();
-                gBackoff = Backoff{key, now + kInvalidBackoff};
-                return;
-            }
+        auto const kindIndex = static_cast<std::size_t>(kind);
+        auto const now = Clock::now();
+        bool have = false;
+        int ticks = 0;
+        std::optional<net::BreedingRequestPacket> outgoing;
 
-            pending.key       = key;
-            pending.requestId = gNextRequestId++;
-            if (pending.requestId == 0) pending.requestId = gNextRequestId++;
-            pending.sentAt = now;
-            ++pending.attempts;
-
-            outgoing.emplace();
-            outgoing->requestId = pending.requestId;
-            outgoing->dimension = key.dimension;
-            outgoing->x         = key.x;
-            outgoing->y         = key.y;
-            outgoing->z         = key.z;
-        }
-    }
-
-    if (have) {
-        if (cfg.showBreedCooldown && breedable) appendLine(info, cooldownTicks);
-        if (cfg.showZombieVillagerCure && converting) appendConversionLine(info, conversionTicks);
-    } else if (outgoing) {
-        try {
-            outgoing->sendToServer();
-        } catch (...) {
+        {
             std::lock_guard lock(gMutex);
-            if (gPending && gPending->requestId == outgoing->requestId) {
-                gPending.reset();
+            auto& snapshot = gSnapshots[kindIndex];
+            if (snapshot && near(snapshot->key, key) && now - snapshot->received <= kSnapshotTtl) {
+                have  = true;
+                ticks = snapshot->ticks;
+            }
+            if (!have) {
+                auto& backoff = gBackoffs[kindIndex];
+                if (backoff && near(backoff->key, key) && now < backoff->until) continue;
+
+                auto& pendingOpt = gPending[kindIndex];
+                if (!pendingOpt || !near(pendingOpt->key, key)) {
+                    pendingOpt = Pending{key, 0, {}, 0};
+                }
+                auto& pending = *pendingOpt;
+                if (pending.requestId != 0 && now - pending.sentAt < kRefreshInterval) continue;
+                if (pending.attempts >= kMaxAttempts) {
+                    pendingOpt.reset();
+                    backoff = Backoff{key, now + kInvalidBackoff};
+                    continue;
+                }
+
+                pending.key       = key;
+                pending.requestId = gNextRequestId++;
+                if (pending.requestId == 0) pending.requestId = gNextRequestId++;
+                pending.sentAt = now;
+                ++pending.attempts;
+
+                outgoing.emplace();
+                outgoing->requestId = pending.requestId;
+                outgoing->dimension = key.dimension;
+                outgoing->x         = key.x;
+                outgoing->y         = key.y;
+                outgoing->z         = key.z;
+                outgoing->kind      = static_cast<std::uint8_t>(kind);
+            }
+        }
+
+        if (have) {
+            if (kind == kKindBreedCooldown) appendBreedLine(info, ticks);
+            else appendCureLine(info, ticks);
+        } else if (outgoing) {
+            try {
+                outgoing->sendToServer();
+            } catch (...) {
+                std::lock_guard lock(gMutex);
+                auto& pendingOpt = gPending[kindIndex];
+                if (pendingOpt && pendingOpt->requestId == outgoing->requestId) pendingOpt.reset();
             }
         }
     }

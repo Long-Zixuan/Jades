@@ -1,5 +1,6 @@
 #include "client/ContainerPreview.h"
 
+#include "config/Settings.h"
 #include "game/ItemStackUtil.h"
 #include "game/TargetInfo.h"
 #include "net/ContainerProtocol.h"
@@ -178,6 +179,9 @@ void disableContainerPreview() {
 
 void fillContainerPreview(TargetInfo& info, BlockSource& clientRegion, int dimension, BlockPos const& pos) {
     if (!gActive.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (!config::settingsConst().showContainer) {
         return;
     }
 

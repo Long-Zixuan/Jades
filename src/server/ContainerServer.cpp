@@ -205,44 +205,48 @@ Actor* findTimerActor(Level& level, int dimension, float x, float y, float z) {
     return best;
 }
 
-void fillTimerResponse(net::BreedingResponsePacket& reply, Actor& actor) {
-    if (!actor.isBaby()) {
-        try {
-            if (auto breedable = actor.getEntityContext().tryGetComponent<BreedableComponent>()) {
-                reply.breedable     = true;
-                reply.cooldownTicks = std::max(0, static_cast<int>(breedable->mBreedCooldown));
-            }
-        } catch (...) {
-        }
-    }
-
-    auto const typeName = actor.getTypeName();
-    if (typeName == "minecraft:zombie_villager" || typeName == "minecraft:zombie_villager_v2") {
-        int ticks = 0;
-        try {
-            if (auto transformation = actor.getEntityContext().tryGetComponent<TransformationComponent>()) {
-                ticks = transformation->mDelayTicks;
-            }
-        } catch (...) {
-        }
-        if (ticks <= 0) {
+void fillTimerResponse(net::BreedingResponsePacket& reply, Actor& actor, net::TimerKind kind) {
+    if (kind == net::TimerKind::BreedCooldown) {
+        if (!actor.isBaby()) {
             try {
-                ticks = static_cast<ZombieVillager const&>(actor).villagerConversionTime;
+                if (auto breedable = actor.getEntityContext().tryGetComponent<BreedableComponent>()) {
+                    reply.available     = true;
+                    reply.breedable      = true;
+                    reply.cooldownTicks = std::max(0, static_cast<int>(breedable->mBreedCooldown));
+                }
             } catch (...) {
             }
         }
-        bool convertingFlag = false;
-        try {
-            convertingFlag = actor.getStatusFlag(ActorFlags::Converting);
-        } catch (...) {
-        }
-        if (ticks > 0 || convertingFlag) {
-            reply.converting      = true;
-            reply.conversionTicks = std::max(0, ticks);
-        }
+        return;
     }
 
-    reply.available = reply.breedable || reply.converting;
+    if (kind != net::TimerKind::VillagerCure) return;
+    auto const typeName = actor.getTypeName();
+    if (typeName != "minecraft:zombie_villager" && typeName != "minecraft:zombie_villager_v2") return;
+
+    int ticks = 0;
+    try {
+        if (auto transformation = actor.getEntityContext().tryGetComponent<TransformationComponent>()) {
+            ticks = transformation->mDelayTicks;
+        }
+    } catch (...) {
+    }
+    if (ticks <= 0) {
+        try {
+            ticks = static_cast<ZombieVillager const&>(actor).villagerConversionTime;
+        } catch (...) {
+        }
+    }
+    bool convertingFlag = false;
+    try {
+        convertingFlag = actor.getStatusFlag(ActorFlags::Converting);
+    } catch (...) {
+    }
+    if (ticks > 0 || convertingFlag) {
+        reply.available       = true;
+        reply.converting      = true;
+        reply.conversionTicks = std::max(0, ticks);
+    }
 }
 
 class BreedingRequestHandler final
@@ -266,11 +270,12 @@ public:
         reply.x         = request.x;
         reply.y         = request.y;
         reply.z         = request.z;
+        reply.kind      = request.kind;
 
         if (request.dimension == static_cast<int>(player->getDimensionId())) {
             if (auto level = ll::service::getLevel()) {
                 if (Actor* actor = findTimerActor(*level, request.dimension, request.x, request.y, request.z)) {
-                    fillTimerResponse(reply, *actor);
+                    fillTimerResponse(reply, *actor, static_cast<net::TimerKind>(request.kind));
                 }
             }
         }
