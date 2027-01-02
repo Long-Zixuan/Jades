@@ -131,6 +131,7 @@ All calls go through `jadesapi::Api::get()`; `jades_context*` is valid only duri
 | `position(ctx, x, y, z)` | `jades_ctx_position` | Block position; for an entity, the block it currently occupies. |
 | `addLine(ctx, text)` | `jades_ctx_add_line` | Appends one UTF-8 text line at the bottom of the card. |
 | `setIconItem(ctx, itemId)` | `jades_ctx_set_icon_item` | Replaces the tooltip icon with the specified item icon; invalid item IDs are ignored. |
+| `setName(ctx, text)` | `jades_ctx_set_name` | Replaces the displayed target name (UTF-8). |
 
 ## Behavior and limitations
 

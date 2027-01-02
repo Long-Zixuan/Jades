@@ -128,6 +128,7 @@ bool MyMod::disable() {
 | `position(ctx, x, y, z)` | `jades_ctx_position` | 方块坐标；实体的坐标取其为所在方块位置。 |
 | `addLine(ctx, text)` | `jades_ctx_add_line` | 在提示卡底部追加一行 UTF-8 文本。 |
 | `setIconItem(ctx, itemId)` | `jades_ctx_set_icon_item` | 把提示卡图标替换为指定物品图标；无效物品 ID 会被忽略。 |
+| `setName(ctx, text)` | `jades_ctx_set_name` | 替换提示卡显示的目标名称（UTF-8）。 |
 
 ## 行为与限制
 

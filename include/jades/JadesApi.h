@@ -40,6 +40,7 @@ typedef char const* (*jades_ctx_type_id_t)(jades_context* ctx);
 typedef void (*jades_ctx_position_t)(jades_context const* ctx, int* x, int* y, int* z);
 typedef void (*jades_ctx_add_line_t)(jades_context* ctx, char const* utf8);
 typedef void (*jades_ctx_set_icon_item_t)(jades_context* ctx, char const* itemId);
+typedef void (*jades_ctx_set_name_t)(jades_context* ctx, char const* utf8);
 
 }
 
@@ -94,6 +95,14 @@ public:
         }
     }
 
+    /// Replace the displayed target name (UTF-8). No-op on older jades builds.
+    void setName(jades_context* ctx, std::string_view utf8) const {
+        if (mSetName != nullptr) {
+            std::string storage(utf8);
+            mSetName(ctx, storage.c_str());
+        }
+    }
+
 private:
     Api() {
         HMODULE module = GetModuleHandleW(L"jades.dll");
@@ -111,6 +120,7 @@ private:
         load(mPosition, "jades_ctx_position");
         load(mAddLine, "jades_ctx_add_line");
         load(mSetIconItem, "jades_ctx_set_icon_item");
+        load(mSetName, "jades_ctx_set_name");
     }
 
     jades_api_version_t           mVersion       = nullptr;
@@ -121,6 +131,7 @@ private:
     jades_ctx_position_t          mPosition      = nullptr;
     jades_ctx_add_line_t          mAddLine       = nullptr;
     jades_ctx_set_icon_item_t     mSetIconItem   = nullptr;
+    jades_ctx_set_name_t          mSetName       = nullptr;
 };
 
 } // namespace jadesapi

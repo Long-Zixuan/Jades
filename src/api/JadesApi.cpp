@@ -202,6 +202,13 @@ __declspec(dllexport) char const* jades_ctx_type_id(jades_context* ctx) {
     return ctx->info->typeId.c_str();
 }
 
+__declspec(dllexport) void jades_ctx_set_name(jades_context* ctx, char const* utf8) {
+    if (ctx == nullptr || ctx->info == nullptr || utf8 == nullptr) return;
+    std::string text(utf8);
+    if (text.empty()) return;
+    ctx->info->name = std::move(text);
+}
+
 __declspec(dllexport) void jades_ctx_position(jades_context const* ctx, int* x, int* y, int* z) {
     if (x != nullptr) *x = ctx != nullptr && ctx->info != nullptr ? ctx->info->posX : 0;
     if (y != nullptr) *y = ctx != nullptr && ctx->info != nullptr ? ctx->info->posY : 0;
